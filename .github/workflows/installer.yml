@@ -1,0 +1,91 @@
+# Builds the Windows installer from the code in this repository.
+# Runs for version tags (v0.1.2) and when started by hand, not for every change.
+name: Installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+
+      - name: Check that the versions match
+        run: |
+          app=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          package=$(node -p "require('./package.json').version")
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)
+          echo "tauri.conf.json $app, package.json $package, Cargo.toml $crate, $GITHUB_REF_NAME"
+          [ "$app" = "$package" ]
+          [ "$app" = "$crate" ]
+          if [ "$GITHUB_REF_TYPE" = tag ]; then [ "$GITHUB_REF_NAME" = "v$app" ]; fi
+
+      - run: npm ci
+
+      - name: Check the code
+        run: |
+          npm run build
+          npm run fetch:legendary
+          cd src-tauri
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+
+      - name: Build the installer
+        run: npm run installer -- --bundles nsis -- --locked
+
+      - name: Print the SHA-256 sum
+        run: sha256sum src-tauri/target/release/bundle/nsis/*-setup.exe
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The release stays a draft until a person publishes it.
+  release:
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sum=$(sha256sum -- *-setup.exe | cut -d ' ' -f 1)
+          gh release create "$GITHUB_REF_NAME" ./*-setup.exe --draft --verify-tag \
+            --title "epiCRust ${GITHUB_REF_NAME#v}" --notes "SHA-256: \`$sum\`"

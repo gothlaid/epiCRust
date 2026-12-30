@@ -1,0 +1,100 @@
+import mockLibrary from "../../src-tauri/src/api/mock_library.json";
+import type { Game, InstallStatus, Preferences, Theme } from "../types";
+import type { Backend } from ".";
+
+// Lets the interface be developed in a normal browser. Validation and storage
+// are simplified; the real implementation is in src-tauri.
+
+const PREFIX = "hearth:";
+
+function read<T>(key: string, fallback: T): T {
+  const value = localStorage.getItem(PREFIX + key);
+  return value === null ? fallback : (JSON.parse(value) as T);
+}
+
+function write(key: string, value: unknown) {
+  localStorage.setItem(PREFIX + key, JSON.stringify(value));
+}
+
+function pickFile(accept: string): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
+function toDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+const defaultPreferences: Preferences = {
+  defaultFilter: "all",
+  defaultSort: "title",
+  reduceMotion: false,
+  customCssEnabled: true,
+};
+
+export const browserBackend: Backend = {
+  async getLibrary() {
+    const statuses = read<Record<string, InstallStatus>>("statuses", {});
+    return (mockLibrary as Game[]).map((game) => ({
+      ...game,
+      status: statuses[game.id] ?? game.status,
+    }));
+  },
+  async setInstallStatus(id, status) {
+    write("statuses", { ...read("statuses", {}), [id]: status });
+  },
+  async launchGame() {
+    throw "Игру нельзя запустить из браузера";
+  },
+  async getSettings() {
+    return {
+      preferences: { ...defaultPreferences, ...read("preferences", {}) },
+      theme: read<Theme | null>("theme", null),
+      customCss: read("css", ""),
+      backgroundsDir: "",
+    };
+  },
+  async savePreferences(preferences) {
+    write("preferences", preferences);
+  },
+  async saveTheme(theme) {
+    write("theme", theme);
+  },
+  async saveCustomCss(css) {
+    write("css", css);
+  },
+  async exportTheme(theme) {
+    const link = document.createElement("a");
+    const blob = new Blob([JSON.stringify(theme, null, 2)], { type: "application/json" });
+    link.href = URL.createObjectURL(blob);
+    link.download = "hearth-theme.json";
+    link.click();
+    URL.revokeObjectURL(link.href);
+    return true;
+  },
+  async importTheme() {
+    const file = await pickFile("application/json,.json");
+    if (!file) return null;
+    const theme = JSON.parse(await file.text()) as Theme;
+    if (theme.schemaVersion !== 1 || !theme.colors) throw "Некорректная тема";
+    return theme.background.kind === "file" ? { ...theme, background: { kind: "none" } } : theme;
+  },
+  async pickBackground() {
+    const file = await pickFile("image/png,image/jpeg,image/webp,image/gif");
+    if (!file) return null;
+    write("background", await toDataUrl(file));
+    return `bg-${Date.now()}.png`;
+  },
+  backgroundUrl: () => read("background", ""),
+};

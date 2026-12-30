@@ -1,0 +1,101 @@
+[
+  {
+    "id": "saltline",
+    "title": "Saltline",
+    "developer": "Grey Pier Studio",
+    "genres": ["Приключение", "Исследование"],
+    "sizeMb": 18740,
+    "playtimeMinutes": 2535,
+    "status": "installed",
+    "cover": "/covers/saltline.svg",
+    "description": "Смотритель маяка пропал, а свет продолжает гореть. Обойдите архипелаг на парусной лодке, восстановите судовые журналы и выясните, кто зажигает лампу каждую ночь."
+  },
+  {
+    "id": "iron-orchard",
+    "title": "Iron Orchard",
+    "developer": "Rootworks",
+    "genres": ["Стратегия", "Симулятор"],
+    "sizeMb": 9420,
+    "playtimeMinutes": 6810,
+    "status": "installed",
+    "cover": "/covers/iron-orchard.svg",
+    "description": "Выращивайте механический сад на заброшенной планете. Прививайте деревьям поршни и турбины, прокладывайте конвейеры и успевайте собрать урожай до сезона ржавчины."
+  },
+  {
+    "id": "last-tram-north",
+    "title": "Last Tram North",
+    "developer": "Depot Nine",
+    "genres": ["Инди", "Детектив"],
+    "sizeMb": 4280,
+    "playtimeMinutes": 415,
+    "status": "installed",
+    "cover": "/covers/last-tram-north.svg",
+    "description": "Ночной трамвай, семь пассажиров и один пропавший чемодан. У вас есть время до конечной, чтобы разговорить каждого и понять, кто из них сел не на свой маршрут."
+  },
+  {
+    "id": "hollow-summit",
+    "title": "Hollow Summit",
+    "developer": "Coldframe Interactive",
+    "genres": ["Экшен", "Выживание"],
+    "sizeMb": 64300,
+    "playtimeMinutes": 0,
+    "status": "not_installed",
+    "cover": "/covers/hollow-summit.svg",
+    "description": "Восхождение на гору, которой нет на картах. Следите за верёвками, кислородом и погодой и не отвечайте голосам, если они зовут по имени."
+  },
+  {
+    "id": "paper-armada",
+    "title": "Paper Armada",
+    "developer": "Folded Sky",
+    "genres": ["Тактика", "Пошаговая"],
+    "sizeMb": 2150,
+    "playtimeMinutes": 1280,
+    "status": "installed",
+    "cover": "/covers/paper-armada.svg",
+    "description": "Морские бои на письменном столе. Складывайте корабли из бумаги разной плотности, пользуйтесь сквозняком и берегитесь пролитого чая."
+  },
+  {
+    "id": "neon-ferry",
+    "title": "Neon Ferry",
+    "developer": "Harbour Light",
+    "genres": ["Гонки", "Аркада"],
+    "sizeMb": 31800,
+    "playtimeMinutes": 920,
+    "status": "not_installed",
+    "cover": "/covers/neon-ferry.svg",
+    "description": "Гонки на грузовых паромах по каналам ночного города. Чем тяжелее груз, тем выше ставка и тем труднее вписаться в поворот под мостом."
+  },
+  {
+    "id": "dune-cartographer",
+    "title": "Dune Cartographer",
+    "developer": "Meridian Lab",
+    "genres": ["Песочница", "Исследование"],
+    "sizeMb": 12650,
+    "playtimeMinutes": 3190,
+    "status": "not_installed",
+    "cover": "/covers/dune-cartographer.svg",
+    "description": "Карта устаревает в тот миг, когда ветер двигает дюны. Ставьте вехи, торгуйте маршрутами с караванами и найдите город, который появляется раз в сорок дней."
+  },
+  {
+    "id": "moth-and-lantern",
+    "title": "Moth & Lantern",
+    "developer": "Quiet Attic",
+    "genres": ["Платформер", "Головоломка"],
+    "sizeMb": 3360,
+    "playtimeMinutes": 265,
+    "status": "installed",
+    "cover": "/covers/moth-and-lantern.svg",
+    "description": "Мотылёк летит на свет, а фонарь несёте вы. Управляйте обоими сразу, чтобы пройти через спящий дом и никого не разбудить."
+  },
+  {
+    "id": "orbit-tenants",
+    "title": "Orbit Tenants",
+    "developer": "Seventh Module",
+    "genres": ["Симулятор", "Кооператив"],
+    "sizeMb": 22900,
+    "playtimeMinutes": 0,
+    "status": "not_installed",
+    "cover": "/covers/orbit-tenants.svg",
+    "description": "Вы управляете жилой станцией на низкой орбите. Чините шлюзы, мирите соседей и собирайте арендную плату с тех, кто ещё не улетел. До четырёх игроков."
+  }
+]

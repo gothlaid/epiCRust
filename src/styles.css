@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+/*
+ * Tailwind's own colours and radii are removed, so utilities can only refer
+ * to the theme variables set by src/theme/apply.ts.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-app: var(--bg-base);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-fg: var(--text-primary);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--accent-text);
+  --color-line: var(--border-color);
+
+  --radius-*: initial;
+  --radius-control: calc(var(--radius) * 0.6);
+  --radius-card: var(--radius);
+
+  --font-sans: "Onest Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--bg-base);
+    color: var(--text-primary);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  button:not(:disabled),
+  select,
+  input[type="color"],
+  input[type="range"],
+  input[type="checkbox"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--text-muted);
+  }
+
+  input[type="range"],
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
+
+  * {
+    scrollbar-color: var(--border-color) transparent;
+  }
+}
+
+/* Surface that lets the app background through, controlled by a slider. */
+@utility panel {
+  background: color-mix(in srgb, var(--bg-surface) var(--card-opacity), transparent);
+}
+
+@utility field {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: calc(var(--radius) * 0.6);
+  color: var(--text-primary);
+}
+
+@layer components {
+  .app-background {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+  }
+
+  /* Extends past the edges, because blur fades out near them. */
+  .app-background::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--bg-blur) * -2);
+    background: var(--bg-image) center / cover no-repeat;
+    filter: blur(var(--bg-blur));
+  }
+
+  /* Keeps text readable on top of any picture. */
+  .app-background::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--bg-base) var(--bg-scrim), transparent);
+  }
+
+  .game-panel {
+    margin: 0 0 0 auto;
+    height: 100dvh;
+    max-height: none;
+    width: min(26rem, 100vw);
+    animation: slide-in 180ms ease-out;
+  }
+
+  .game-panel::backdrop {
+    background: color-mix(in srgb, var(--bg-base) 65%, transparent);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(2rem);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+[data-reduce-motion] *,
+[data-reduce-motion] *::before,
+[data-reduce-motion] *::after {
+  animation: none !important;
+  transition: none !important;
+}

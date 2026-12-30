@@ -23,7 +23,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         role="status"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4"
+        // The store covers everything above the bar at the bottom.
+        className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4 [body:has(.ec-store)_&]:bottom-4"
       >
         {notice && (
           <p className="ec-toast glass modal relative max-w-lg rounded-control px-5 py-2.5 text-sm">

@@ -11,10 +11,9 @@ import { SignInPage } from "./pages/SignInPage";
 import { StorePage } from "./pages/StorePage";
 import { useLibrary } from "./state/library";
 
-const pages: Record<Page, () => React.JSX.Element> = {
+const pages: Record<Exclude<Page, "store">, () => React.JSX.Element> = {
   library: LibraryPage,
   downloads: DownloadsPage,
-  store: StorePage,
   appearance: AppearancePage,
   settings: SettingsPage,
 };
@@ -42,13 +41,13 @@ function Launcher() {
   const [page, setPage] = useState<Page>("library");
   const [profileOpen, setProfileOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const CurrentPage = pages[page];
+  const CurrentPage = page === "store" ? null : pages[page];
 
   return (
     <TopBarSlot value={slot}>
       {/* Fills the window, so content passes under the floating glass. */}
       <main key={page} className="ec-main h-dvh overflow-y-auto pt-20 pr-6 pb-24 pl-64">
-        <CurrentPage />
+        {CurrentPage ? <CurrentPage /> : <StorePage covered={profileOpen} />}
       </main>
       <Sidebar page={page} onNavigate={setPage} />
       <TopBar slotRef={setSlot} onOpenProfile={() => setProfileOpen(true)} />

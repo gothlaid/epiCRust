@@ -198,6 +198,10 @@ mod tests {
             Ok(())
         }
 
+        fn web_login_code(&self) -> Result<String> {
+            Err(Error::Epic("offline".into()))
+        }
+
         fn fetch_library(&self) -> Result<Vec<Game>> {
             Err(Error::Epic("offline".into()))
         }

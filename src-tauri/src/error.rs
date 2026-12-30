@@ -17,8 +17,6 @@ pub enum Error {
     InvalidProfile(String),
     #[error("Не удалось изменить окно: {0}")]
     Window(#[from] tauri::Error),
-    #[error("Магазин Epic не отвечает. Проверьте интернет и попробуйте ещё раз ({0})")]
-    Store(#[from] reqwest::Error),
     #[error("Epic Games: {0}")]
     Epic(String),
     #[error("Не удалось открыть браузер: {0}")]

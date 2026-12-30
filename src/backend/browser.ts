@@ -63,8 +63,6 @@ const demoDlcs = [
   { id: "dlc-music", title: "Музыка из игры", installable: false },
 ];
 
-const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
-
 async function getLibrary() {
   const statuses = read<Record<string, InstallStatus>>("statuses", {});
   return demoGames.map((game): Game => {
@@ -121,17 +119,12 @@ export const browserBackend: Backend = {
   onPlaying: () => () => {},
   syncSaves: async () => ({ kind: "same" }),
   onSavesSynced: () => () => {},
-  getStoreHighlights: async () => ({
-    current: demoGames.slice(2, 4).map(({ id, title, cover }) => ({
-      ...{ id, title, cover, path: null },
-      ...{ start: inDays(-3), end: inDays(4) },
-    })),
-    upcoming: demoGames.slice(4, 5).map(({ id, title, cover }) => ({
-      ...{ id, title, cover, path: null },
-      ...{ start: inDays(4), end: inDays(11) },
-    })),
-  }),
-  openStore: async () => void window.open("https://store.epicgames.com/ru/"),
+  // A browser tab cannot show another site inside.
+  showStore: async () => {},
+  hideStore: async () => {},
+  openStore: async () => void window.open("https://store.epicgames.com/"),
+  controlStore: async () => {},
+  onStoreProgress: () => () => {},
   async getSettings() {
     return {
       preferences: { ...defaultPreferences, ...read("preferences", {}) },

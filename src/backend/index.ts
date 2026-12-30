@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import type {
+  Bounds,
   SaveSide,
   SyncResult,
   AfterGame,
@@ -9,8 +10,9 @@ import type {
   Preferences,
   Profile,
   Settings,
-  StoreHighlights,
+  StoreAction,
   StorePage,
+  StoreProgress,
   Theme,
 } from "../types";
 
@@ -52,9 +54,15 @@ export interface Backend {
   /** Without `keep` a conflict is only reported and nothing changes. */
   syncSaves(id: string, keep: SaveSide | null): Promise<SyncResult>;
   onSavesSynced(listener: (synced: AfterGame) => void): () => void;
-  getStoreHighlights(): Promise<StoreHighlights>;
-  /** Shows Epic's website in a window of the app or in the user's browser. */
+  /**
+   * Lays Epic's store over the interface at this place, or moves it there.
+   * The first time takes a few seconds, as it signs the user in.
+   */
+  showStore(bounds: Bounds): Promise<void>;
+  hideStore(): Promise<void>;
   openStore(page: StorePage, inBrowser: boolean): Promise<void>;
+  controlStore(action: StoreAction): Promise<void>;
+  onStoreProgress(listener: (progress: StoreProgress) => void): () => void;
   getSettings(): Promise<Settings>;
   savePreferences(preferences: Preferences): Promise<void>;
   saveProfile(profile: Profile): Promise<void>;

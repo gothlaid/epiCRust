@@ -6,20 +6,20 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, State, WebviewWindow};
+use tauri::{AppHandle, State, Window};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     api::{GameSize, SaveSide, LOGIN_URL},
-    config::{country, Preferences, Profile, Settings, Theme},
+    config::{Preferences, Profile, Settings, Theme},
     downloads::Download,
     error::{Error, Result},
     library::Game,
     login_window,
     saves::SyncResult,
-    store::{self, StoreHighlights, StorePage},
-    store_window, window, AppState,
+    store::{self, Bounds, StoreAction, StorePage},
+    window, AppState,
 };
 
 /// Games from the last refresh, available at once and offline.
@@ -66,7 +66,7 @@ pub fn login(state: State<'_, AppState>, code: String) -> Result<String> {
 pub fn logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     state.downloads.pause_all()?;
     state.library.logout()?;
-    store_window::forget(&app)
+    store::forget(&app)
 }
 
 #[tauri::command(async)]
@@ -136,22 +136,31 @@ pub async fn pick_games_dir(app: AppHandle) -> Result<Option<PathBuf>> {
     to_path(app.dialog().file().blocking_pick_folder())
 }
 
-/// Games Epic gives away now and next.
-#[tauri::command]
-pub async fn get_store_highlights() -> Result<StoreHighlights> {
-    store::highlights(&country::system()).await
+/// Shows Epic's store inside the window or moves it.
+#[tauri::command(async)]
+pub fn show_store(app: AppHandle, state: State<'_, AppState>, bounds: Bounds) -> Result<()> {
+    store::show(&app, bounds, || state.library.client().web_login_code())
 }
 
-/// Shows Epic's store in a window of the app or in the user's browser.
+#[tauri::command(async)]
+pub fn hide_store(app: AppHandle) -> Result<()> {
+    store::hide(&app)
+}
+
+/// Opens a page in the store or in the user's browser.
 #[tauri::command(async)]
 pub fn open_store(app: AppHandle, page: StorePage, in_browser: bool) -> Result<()> {
-    let url = page.url()?;
     if in_browser {
-        app.opener().open_url(url, None::<&str>)?;
+        app.opener().open_url(page.url(), None::<&str>)?;
         Ok(())
     } else {
-        store_window::open(&app, url)
+        store::open(&app, &page)
     }
+}
+
+#[tauri::command(async)]
+pub fn control_store(app: AppHandle, action: StoreAction) -> Result<()> {
+    store::act(&app, action)
 }
 
 #[tauri::command]
@@ -170,7 +179,7 @@ pub fn save_profile(state: State<'_, AppState>, profile: Profile) -> Result<()> 
 }
 
 #[tauri::command]
-pub fn set_window_glass(window: WebviewWindow, enabled: bool) -> Result<()> {
+pub fn set_window_glass(window: Window, enabled: bool) -> Result<()> {
     window::set_glass(&window, enabled)
 }
 

@@ -50,6 +50,10 @@ impl EpicClient for MockEpicClient {
         Ok(())
     }
 
+    fn web_login_code(&self) -> Result<String> {
+        Ok("code".to_owned())
+    }
+
     fn fetch_library(&self) -> Result<Vec<Game>> {
         let mut games: Vec<Game> = serde_json::from_str(include_str!("mock_library.json"))?;
         games[0].cloud_saves = true;

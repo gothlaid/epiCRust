@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
-import type { AfterGame, Download } from "../types";
+import type { AfterGame, Download, StoreProgress } from "../types";
 import type { Backend } from ".";
 
 function subscribe<T>(event: string, callback: EventCallback<T>) {
@@ -31,8 +31,12 @@ export const tauriBackend: Backend = {
   onPlaying: (listener) => subscribe<string[]>("playing", (event) => listener(event.payload)),
   syncSaves: (id, keep) => invoke("sync_saves", { id, keep }),
   onSavesSynced: (listener) => subscribe<AfterGame>("saves", (event) => listener(event.payload)),
-  getStoreHighlights: () => invoke("get_store_highlights"),
+  showStore: (bounds) => invoke("show_store", { bounds }),
+  hideStore: () => invoke("hide_store"),
   openStore: (page, inBrowser) => invoke("open_store", { page, inBrowser }),
+  controlStore: (action) => invoke("control_store", { action }),
+  onStoreProgress: (listener) =>
+    subscribe<StoreProgress>("store", (event) => listener(event.payload)),
   getSettings: () => invoke("get_settings"),
   savePreferences: (preferences) => invoke("save_preferences", { preferences }),
   saveProfile: (profile) => invoke("save_profile", { profile }),

@@ -1,59 +1,41 @@
-//! Epic's store. The games given away come from a public feed. Epic closes the
-//! rest of the catalogue to programs, so it is shown on Epic's own website.
+//! Epic's store. Epic closes its catalogue to programs, so the website itself
+//! is shown, inside the main window and next to the interface of the app.
+//!
+//! The website has no access to Tauri commands: the capability file lists only
+//! the app's own web view. Its cookies are kept apart from those of the app,
+//! so that signing out can delete them.
 
-use std::time::Duration;
+use std::{fs, io::ErrorKind, path::PathBuf, thread, time::Duration};
 
-use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use tauri::Url;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use tauri::{
+    webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewUrl,
+};
 
 use crate::error::{Error, Result};
 
-const GIVEAWAYS_URL: &str =
-    "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions";
-const WEBSITE: &str = "https://store.epicgames.com/";
-const LOCALE: &str = "ru";
+const LABEL: &str = "epic-store";
+const HOST: &str = "store.epicgames.com";
+/// Signs in to the website with a one-time code, as Epic's launcher does.
+const EXCHANGE_PATH: &str = "/id/exchange";
+/// How long the website may take to accept the code.
+const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(12);
 
 /// A page of the website.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StorePage {
     Home,
+    Giveaways,
     Sale,
     New,
     FreeToPlay,
-    Giveaways,
-    Search {
-        text: String,
-    },
-    /// From [`Giveaway::path`].
-    Product {
-        path: String,
-    },
-}
-
-/// A game that is normally paid.
-#[derive(Debug, PartialEq, Serialize)]
-pub struct Giveaway {
-    pub id: String,
-    pub title: String,
-    pub cover: Option<String>,
-    /// Of its page on the website. Unknown while the game is a secret.
-    pub path: Option<String>,
-    /// ISO 8601.
-    pub start: String,
-    pub end: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct StoreHighlights {
-    pub current: Vec<Giveaway>,
-    pub upcoming: Vec<Giveaway>,
+    Search { text: String },
 }
 
 impl StorePage {
-    pub fn url(&self) -> Result<Url> {
+    pub fn url(&self) -> Url {
         let (path, query): (&str, &[(&str, &str)]) = match self {
             Self::Home => ("", &[]),
             Self::Giveaways => ("free-games", &[]),
@@ -68,328 +50,201 @@ impl StorePage {
             ),
             Self::FreeToPlay => ("collection/top-free-to-play", &[]),
             Self::Search { text } => ("browse", &[("q", text.trim())]),
-            Self::Product { path } => {
-                let is_safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/');
-                if !path.chars().all(is_safe) {
-                    return Err(Error::NotSupported("Некорректный адрес игры".to_owned()));
-                }
-                (path, &[])
-            }
         };
-        let mut url: Url = WEBSITE.parse().expect("the address of the store is valid");
-        url.set_path(&format!("{}{path}", url.path()));
+        let mut url: Url = format!("https://{HOST}/{path}")
+            .parse()
+            .expect("the address of the store is valid");
         url.query_pairs_mut()
-            .append_pair("lang", LOCALE)
+            .append_pair("lang", "ru")
             .extend_pairs(query);
-        Ok(url)
+        url
     }
 }
 
-pub async fn highlights(country: &str) -> Result<StoreHighlights> {
-    let load = async {
-        Client::builder()
-            .user_agent("game-launcher/1.0")
-            .timeout(Duration::from_secs(20))
-            .build()?
-            .get(GIVEAWAYS_URL)
-            .query(&[
-                ("locale", LOCALE),
-                ("country", country),
-                ("allowCountries", country),
-            ])
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await
-    };
-    // The address would only make the message harder to read.
-    let answer: Answer = load.await.map_err(reqwest::Error::without_url)?;
-    Ok(giveaways(answer.data.catalog.search_store.elements, &now()))
+/// Place inside the window, in CSS pixels.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct Bounds {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
 }
 
-fn now() -> String {
-    OffsetDateTime::now_utc()
-        .replace_nanosecond(0)
-        .ok()
-        .and_then(|time| time.format(&Rfc3339).ok())
-        .unwrap_or_default()
-}
-
-#[derive(Deserialize)]
-struct Answer {
-    data: Data,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct Data {
-    catalog: SearchStore,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SearchStore {
-    search_store: Found,
-}
-
-#[derive(Deserialize)]
-struct Found {
-    elements: Vec<Offer>,
-}
-
-/// Epic leaves out or sets to null nearly anything here.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Offer {
-    id: String,
-    title: String,
-    product_slug: Option<String>,
-    categories: Option<Vec<Category>>,
-    key_images: Option<Vec<KeyImage>>,
-    offer_mappings: Option<Vec<Mapping>>,
-    catalog_ns: Option<CatalogNs>,
-    promotions: Option<Promotions>,
-}
-
-#[derive(Deserialize)]
-struct Category {
-    path: String,
-}
-
-#[derive(Deserialize)]
-struct KeyImage {
-    #[serde(rename = "type")]
-    kind: String,
-    url: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Mapping {
-    page_slug: String,
-}
-
-#[derive(Deserialize)]
-struct CatalogNs {
-    mappings: Option<Vec<Mapping>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Promotions {
-    #[serde(default)]
-    promotional_offers: Vec<PromotionGroup>,
-    #[serde(default)]
-    upcoming_promotional_offers: Vec<PromotionGroup>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PromotionGroup {
-    promotional_offers: Vec<Promotion>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Promotion {
-    start_date: Option<String>,
-    end_date: Option<String>,
-    discount_setting: DiscountSetting,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DiscountSetting {
-    /// What is left to pay, so 0 means free.
-    discount_percentage: u32,
-}
-
-impl Offer {
-    fn into_giveaway(self, start: String, end: String) -> Giveaway {
-        let categories = self.categories.unwrap_or_default();
-        let is_bundle = categories
-            .iter()
-            .any(|category| category.path.starts_with("bundles"));
-        let images = self.key_images.unwrap_or_default();
-        let cover = ["OfferImageTall", "DieselStoreFrontTall", "Thumbnail"]
-            .iter()
-            .find_map(|kind| images.iter().find(|image| image.kind == *kind))
-            .and_then(image_url);
-        let slug = self
-            .offer_mappings
-            .into_iter()
-            .flatten()
-            .chain(
-                self.catalog_ns
-                    .and_then(|ns| ns.mappings)
-                    .into_iter()
-                    .flatten(),
-            )
-            .map(|mapping| mapping.page_slug)
-            .chain(self.product_slug)
-            .map(|slug| slug.trim_end_matches("/home").to_owned())
-            .find(|slug| !slug.is_empty() && slug != "[]");
-        Giveaway {
-            path: slug.map(|slug| format!("{}/{slug}", if is_bundle { "bundles" } else { "p" })),
-            cover,
-            id: self.id,
-            title: self.title,
-            start,
-            end,
+impl From<Bounds> for Rect {
+    fn from(bounds: Bounds) -> Self {
+        Self {
+            position: LogicalPosition::new(bounds.x, bounds.y).into(),
+            size: LogicalSize::new(bounds.width, bounds.height).into(),
         }
     }
 }
 
-/// Without the query, as the interface asks for the size it needs.
-fn image_url(image: &KeyImage) -> Option<String> {
-    let url = image.url.split('?').next()?;
-    url.starts_with("https://").then(|| url.to_owned())
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoreAction {
+    Back,
+    Forward,
+    Reload,
 }
 
-/// Dates are compared as text, which works because all are in UTC and in the
-/// same format.
-fn giveaways(offers: Vec<Offer>, now: &str) -> StoreHighlights {
-    let mut result = StoreHighlights {
-        current: Vec::new(),
-        upcoming: Vec::new(),
+/// Sent as the event `store` when a page starts and finishes loading.
+#[derive(Clone, Serialize)]
+struct Progress {
+    host: String,
+    loading: bool,
+}
+
+/// Shows the store at this place. The first time it is opened with the
+/// account of the app, for which `code` asks Epic for a one-time code.
+/// Must not be called on the main thread, which has to draw the page.
+pub fn show(app: &AppHandle, bounds: Bounds, code: impl FnOnce() -> Result<String>) -> Result<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        webview.set_bounds(bounds.into())?;
+        webview.show()?;
+        return Ok(());
+    }
+    // Without a code the store still works, the user can sign in there.
+    let url = match code() {
+        Ok(code) => sign_in_url(&code),
+        Err(_) => StorePage::Home.url(),
     };
-    for mut offer in offers {
-        let Some(promotions) = offer.promotions.take() else {
-            continue;
-        };
-        let free = promotions
-            .promotional_offers
-            .into_iter()
-            .chain(promotions.upcoming_promotional_offers)
-            .flat_map(|group| group.promotional_offers)
-            .filter(|promotion| promotion.discount_setting.discount_percentage == 0)
-            .filter_map(|promotion| promotion.start_date.zip(promotion.end_date))
-            .filter(|(_, end)| end.as_str() > now)
-            .min();
-        if let Some((start, end)) = free {
-            let list = if start.as_str() <= now {
-                &mut result.current
-            } else {
-                &mut result.upcoming
-            };
-            list.push(offer.into_giveaway(start, end));
+    let window = app
+        .get_window("main")
+        .ok_or_else(|| Error::NotSupported("Окно уже закрыто".to_owned()))?;
+    let Bounds {
+        x,
+        y,
+        width,
+        height,
+    } = bounds;
+    window.add_child(
+        builder(app, url)?,
+        LogicalPosition::new(x, y),
+        LogicalSize::new(width, height),
+    )?;
+    Ok(())
+}
+
+fn builder(app: &AppHandle, url: Url) -> Result<WebviewBuilder<tauri::Wry>> {
+    let handle = app.clone();
+    Ok(WebviewBuilder::new(LABEL, WebviewUrl::External(url))
+        .data_directory(data_dir(app)?)
+        // Links that would start the official launcher do nothing.
+        .on_navigation(|url| matches!(url.scheme(), "https" | "about" | "blob" | "data"))
+        .on_new_window(move |url, _| {
+            if url.host_str() != Some(HOST) {
+                // Signing in and paying through other services opens pop-ups.
+                return NewWindowResponse::Allow;
+            }
+            let handle = handle.clone();
+            // The web view cannot be used while it waits for this answer.
+            thread::spawn(move || {
+                if let Some(webview) = handle.get_webview(LABEL) {
+                    let _ = webview.navigate(url);
+                }
+            });
+            NewWindowResponse::Deny
+        })
+        .on_download(|_, _| false)
+        .on_page_load(|webview, payload| {
+            let loading = payload.event() == PageLoadEvent::Started;
+            let _ = webview.emit_to(
+                "main",
+                "store",
+                Progress {
+                    host: payload.url().host_str().unwrap_or_default().to_owned(),
+                    loading,
+                },
+            );
+            if !loading && payload.url().path() == EXCHANGE_PATH {
+                leave_failed_sign_in(webview);
+            }
+        }))
+}
+
+/// Epic shows only an error if it does not accept the code.
+fn leave_failed_sign_in(webview: Webview) {
+    thread::spawn(move || {
+        thread::sleep(EXCHANGE_TIMEOUT);
+        if webview.url().is_ok_and(|url| url.path() == EXCHANGE_PATH) {
+            let _ = webview.navigate(StorePage::Home.url());
+        }
+    });
+}
+
+fn sign_in_url(code: &str) -> Url {
+    let mut url: Url = format!("https://www.epicgames.com{EXCHANGE_PATH}")
+        .parse()
+        .expect("the address is valid");
+    url.query_pairs_mut()
+        .append_pair("exchangeCode", code)
+        .append_pair("redirectUrl", StorePage::Home.url().as_str());
+    url
+}
+
+/// The page stays as it is, but a trailer must not go on playing.
+pub fn hide(app: &AppHandle) -> Result<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        webview.eval("document.querySelectorAll('video, audio').forEach((m) => m.pause())")?;
+        webview.hide()?;
+    }
+    Ok(())
+}
+
+pub fn open(app: &AppHandle, page: &StorePage) -> Result<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        webview.navigate(page.url())?;
+    }
+    Ok(())
+}
+
+pub fn act(app: &AppHandle, action: StoreAction) -> Result<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        match action {
+            StoreAction::Back => webview.eval("history.back()")?,
+            StoreAction::Forward => webview.eval("history.forward()")?,
+            StoreAction::Reload => webview.reload()?,
         }
     }
-    result.current.sort_by(|a, b| a.end.cmp(&b.end));
-    result.upcoming.sort_by(|a, b| a.start.cmp(&b.start));
-    result
+    Ok(())
+}
+
+/// Closes the store and signs out of the website.
+pub fn forget(app: &AppHandle) -> Result<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        webview.close()?;
+    }
+    let dir = data_dir(app)?;
+    // The browser needs a moment to let go of its files.
+    for _ in 0..50 {
+        match fs::remove_dir_all(&dir) {
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            _ => return Ok(()),
+        }
+    }
+    Ok(fs::remove_dir_all(dir)?)
+}
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app.path().app_local_data_dir()?.join("store-browser"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn offers(json: &str) -> Vec<Offer> {
-        serde_json::from_str(json).unwrap()
-    }
-
     #[test]
-    fn reads_an_offer() {
-        let mut items = offers(
-            r#"[
-            {"id":"1","namespace":"firs","title":"Fir","description":"Fir","productSlug":"fir/home","seller":{"name":"Studio"},
-             "categories":[{"path":"games"}],
-             "keyImages":[{"type":"heroCarouselVideo","url":"com.epicgames.video://x"},
-                {"type":"OfferImageTall","url":"https://cdn/tall.jpg?w=1"},{"type":"featuredMedia","url":"https://cdn/1.jpg"}]},
-            {"id":"2","namespace":"oaks","title":"Oak","categories":[{"path":"bundles/games"}],
-             "offerMappings":[],"catalogNs":{"mappings":[{"pageSlug":"oak-1"}]}}]"#,
-        )
-        .into_iter()
-        .map(|offer| offer.into_giveaway(String::new(), String::new()));
-
-        let fir = items.next().unwrap();
-        assert_eq!(fir.path.as_deref(), Some("p/fir"));
-        assert_eq!(fir.cover.as_deref(), Some("https://cdn/tall.jpg"));
-        let oak = items.next().unwrap();
-        assert_eq!(oak.path.as_deref(), Some("bundles/oak-1"));
-    }
-
-    #[test]
-    fn finds_giveaways_among_other_promotions() {
-        let offer = |id: &str, current: bool, left: u32, start: &str, end: &str| {
-            let group = format!(
-                r#"[{{"promotionalOffers":[{{"startDate":"{start}","endDate":"{end}","discountSetting":{{"discountPercentage":{left}}}}}]}}]"#
-            );
-            let (now, next) = if current {
-                (group.as_str(), "[]")
-            } else {
-                ("[]", group.as_str())
-            };
-            format!(
-                r#"{{"id":"{id}","namespace":"n","title":"{id}","promotions":{{"promotionalOffers":{now},"upcomingPromotionalOffers":{next}}}}}"#
-            )
-        };
-        let json = [
-            offer(
-                "now",
-                true,
-                0,
-                "2026-01-01T16:00:00.000Z",
-                "2026-01-08T16:00:00.000Z",
-            ),
-            offer(
-                "next",
-                false,
-                0,
-                "2026-01-08T16:00:00.000Z",
-                "2026-01-15T16:00:00.000Z",
-            ),
-            offer(
-                "sale",
-                true,
-                30,
-                "2026-01-01T16:00:00.000Z",
-                "2026-01-08T16:00:00.000Z",
-            ),
-            offer(
-                "over",
-                true,
-                0,
-                "2025-01-01T16:00:00.000Z",
-                "2025-01-08T16:00:00.000Z",
-            ),
-            r#"{"id":"plain","namespace":"n","title":"plain","promotions":null}"#.to_owned(),
-        ];
-        let found = giveaways(
-            offers(&format!("[{}]", json.join(","))),
-            "2026-01-05T00:00:00Z",
-        );
-        let ids = |list: &[Giveaway]| -> Vec<String> {
-            list.iter().map(|giveaway| giveaway.id.clone()).collect()
-        };
-        assert_eq!(ids(&found.current), ["now"]);
-        assert_eq!(ids(&found.upcoming), ["next"]);
-    }
-
-    #[test]
-    fn builds_addresses_of_the_store_only() {
-        let url = |page: StorePage| page.url().map(String::from);
-        let product = |path: &str| url(StorePage::Product { path: path.into() });
+    fn builds_addresses() {
+        let text = " fir & oak ".to_owned();
         assert_eq!(
-            product("p/fir-1").unwrap(),
-            "https://store.epicgames.com/p/fir-1?lang=ru"
-        );
-        assert!(product("p/x?redirect=https://example.com").is_err());
-        assert!(url(StorePage::Home).unwrap().starts_with(WEBSITE));
-        let text = " fir & oak ".into();
-        assert_eq!(
-            url(StorePage::Search { text }).unwrap(),
+            StorePage::Search { text }.url().as_str(),
             "https://store.epicgames.com/browse?lang=ru&q=fir+%26+oak"
         );
-    }
-
-    /// Asks Epic: `cargo test -- --ignored`.
-    #[test]
-    #[ignore = "needs the internet"]
-    fn the_real_store_answers() {
-        let highlights = tauri::async_runtime::block_on(highlights("US")).unwrap();
-        println!("{highlights:?}");
-        assert!(!highlights.current.is_empty());
+        assert_eq!(
+            sign_in_url("abc").as_str(),
+            "https://www.epicgames.com/id/exchange?exchangeCode=abc&redirectUrl=https%3A%2F%2Fstore.epicgames.com%2F%3Flang%3Dru"
+        );
     }
 }

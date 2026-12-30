@@ -21,13 +21,4 @@ const dateTime = new Intl.DateTimeFormat("ru", { dateStyle: "long", timeStyle: "
 
 export const formatTime = (seconds: number) => dateTime.format(seconds * 1000);
 
-const day = new Intl.DateTimeFormat("ru", {
-  day: "numeric",
-  month: "long",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-export const formatDay = (iso: string) => day.format(new Date(iso));
-
 export const formatPercent = (fraction: number) => `${Math.floor(fraction * 100)}%`;

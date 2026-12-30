@@ -4,12 +4,12 @@
 use tauri::{
     utils::config::WindowEffectsConfig,
     window::{Effect, EffectState, EffectsBuilder},
-    WebviewWindow,
+    Window,
 };
 
 use crate::error::Result;
 
-pub fn set_glass(window: &WebviewWindow, enabled: bool) -> Result<()> {
+pub fn set_glass(window: &Window, enabled: bool) -> Result<()> {
     let effects: Option<WindowEffectsConfig> = enabled.then(|| {
         EffectsBuilder::new()
             .effect(platform_effect())

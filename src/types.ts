@@ -35,28 +35,26 @@ export interface Dlc {
   updateAvailable: boolean;
 }
 
-/** A normally paid game that Epic gives away. */
-export interface Giveaway {
-  id: string;
-  title: string;
-  cover: string | null;
-  /** Of its page in the store. null while the game is a secret. */
-  path: string | null;
-  /** ISO 8601. */
-  start: string;
-  end: string;
-}
-
-export interface StoreHighlights {
-  current: Giveaway[];
-  upcoming: Giveaway[];
-}
-
 /** A page of Epic's website. */
 export type StorePage =
-  | { kind: "home" | "sale" | "new" | "free_to_play" | "giveaways" }
-  | { kind: "search"; text: string }
-  | { kind: "product"; path: string };
+  | { kind: "home" | "giveaways" | "sale" | "new" | "free_to_play" }
+  | { kind: "search"; text: string };
+
+export type StoreAction = "back" | "forward" | "reload";
+
+export interface StoreProgress {
+  /** Whose page is open. */
+  host: string;
+  loading: boolean;
+}
+
+/** Place inside the window, in CSS pixels. */
+export interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface GameSize {
   downloadMb: number;

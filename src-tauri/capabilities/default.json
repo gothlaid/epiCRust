@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main window. File dialogs are opened from Rust, so the web view needs no dialog or filesystem access.",
-  "windows": [
+  "description": "Permissions for the web view with the interface, but not for the store that is shown in the same window. File dialogs are opened from Rust, so the web view needs no dialog or filesystem access.",
+  "webviews": [
     "main"
   ],
   "permissions": [

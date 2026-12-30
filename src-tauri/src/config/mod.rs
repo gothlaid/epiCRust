@@ -7,7 +7,6 @@
 //! - `backgrounds/`: images chosen as the app background
 
 mod background;
-pub mod country;
 mod profile;
 mod store;
 mod theme;

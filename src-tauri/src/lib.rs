@@ -8,7 +8,6 @@ mod login_window;
 mod saves;
 mod sessions;
 mod store;
-mod store_window;
 mod window;
 
 use std::sync::Arc;
@@ -92,8 +91,10 @@ pub fn run() {
             commands::cancel_download,
             commands::uninstall_game,
             commands::pick_games_dir,
-            commands::get_store_highlights,
+            commands::show_store,
+            commands::hide_store,
             commands::open_store,
+            commands::control_store,
             commands::get_settings,
             commands::save_preferences,
             commands::save_profile,
@@ -107,13 +108,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to start the application")
         .run(|app, event| match event {
-            // The store window would otherwise keep the app running.
+            // Pop-ups of the store would otherwise keep the app running.
             RunEvent::WindowEvent {
                 label,
                 event: WindowEvent::Destroyed,
                 ..
             } if label == "main" => {
-                for window in app.webview_windows().values() {
+                for window in app.windows().values() {
                     let _ = window.destroy();
                 }
             }

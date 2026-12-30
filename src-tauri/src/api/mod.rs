@@ -93,6 +93,9 @@ pub trait EpicClient: Send + Sync {
 
     fn logout(&self) -> Result<()>;
 
+    /// A one-time code that signs in to Epic's website with this account.
+    fn web_login_code(&self) -> Result<String>;
+
     /// Games owned by the account. May take a minute the first time.
     fn fetch_library(&self) -> Result<Vec<Game>>;
 

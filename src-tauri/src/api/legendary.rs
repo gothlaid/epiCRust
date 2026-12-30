@@ -254,6 +254,15 @@ impl EpicClient for LegendaryClient {
         self.run(&["auth", "--delete"]).map(drop)
     }
 
+    fn web_login_code(&self) -> Result<String> {
+        #[derive(Deserialize)]
+        struct Token {
+            code: String,
+        }
+        let token: Token = serde_json::from_slice(&self.run(&["get-token", "--json"])?)?;
+        Ok(token.code)
+    }
+
     fn fetch_library(&self) -> Result<Vec<Game>> {
         if self.account().is_none() {
             return Err(Error::Epic("сначала войдите в аккаунт".to_owned()));

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { backend } from "../backend";
-import type { Download, Game, StorePage } from "../types";
+import type { Download, Game } from "../types";
 import { errorText, useNotify } from "./notifications";
 
 interface LibraryContextValue {
@@ -27,8 +27,6 @@ interface LibraryContextValue {
   /** Installs or updates a game. Problems with any of these are shown to the user. */
   install(id: string): void;
   uninstall(id: string): Promise<void>;
-  /** Also looks for new games when the user comes back. */
-  openStore(page: StorePage, inBrowser?: boolean): void;
   pause(id: string): void;
   resume(id: string): void;
   /** Also deletes what has been downloaded. */
@@ -64,7 +62,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState<string[]>([]);
   // Results that arrive after signing out belong to nobody.
   const session = useRef(0);
-  const storeReturn = useRef(() => {});
 
   const refresh = useCallback(async () => {
     const current = session.current;
@@ -187,16 +184,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       pause: (id: string) => void report(backend.pauseDownload(id)),
       resume: (id: string) => void report(backend.resumeDownload(id)),
       cancel: (id: string) => void report(backend.cancelDownload(id)),
-      openStore: (page: StorePage, inBrowser = false) => {
-        const back = () => void refresh();
-        // Adding the same listener twice would still refresh twice.
-        window.removeEventListener("focus", storeReturn.current);
-        storeReturn.current = back;
-        window.addEventListener("focus", back, { once: true });
-        void report(backend.openStore(page, inBrowser));
-      },
     };
-  }, [notify, refresh]);
+  }, [notify]);
 
   const value = useMemo<LibraryContextValue>(
     () => ({

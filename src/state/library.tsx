@@ -73,7 +73,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     async (id: string, status: InstallStatus) => {
       try {
         await backend.setInstallStatus(id, status);
-        setGames((list) => list && list.map((game) => (game.id === id ? { ...game, status } : game)));
+        setGames(
+          (list) => list && list.map((game) => (game.id === id ? { ...game, status } : game)),
+        );
       } catch (error) {
         notify(errorText(error));
       }

@@ -53,12 +53,20 @@ src/
 | `--accent`, `--accent-hover`, `--accent-text` | акцент и текст на нём |
 | `--border-color` | границы |
 | `--card-opacity`, `--bg-blur`, `--radius` | непрозрачность карточек, размытие фона, скругление |
+| `--glass-rim`, `--glass-rim-soft`, `--glass-sheen`, `--glass-shadow` | края, блик и тень стекла |
+| `--glass-tint` | плотность стекла в прозрачном окне |
 | `--bg-image`, `--bg-scrim` | фоновая картинка или градиент и затемнение поверх картинки |
 
-Свой CSS применяется последним. Для него есть постоянные классы: `.ec-sidebar`, `.ec-main`, `.ec-grid`, `.ec-card`, `.ec-game-panel`, `.ec-section`, `.ec-download`, `.ec-downloads`, `.ec-toast`. Ctrl+Shift+D отключает свой CSS, если он сломал интерфейс.
+Свой CSS применяется последним. Для него есть постоянные классы: `.ec-sidebar`, `.ec-main`, `.ec-grid`, `.ec-card`, `.ec-game-panel`, `.ec-section`, `.ec-download`, `.ec-downloads`, `.ec-toast`, `.ec-profile`, `.ec-profile-dialog`. Ctrl+Shift+D отключает свой CSS, если он сломал интерфейс.
 
 При экспорте локальная фоновая картинка записывается внутрь JSON-файла темы, поэтому тему можно передать другому человеку.
 
 ## Подключение Epic Games
 
 Реализуйте трейт `EpicClient` из `src-tauri/src/api/mod.rs` и замените `MockEpicClient` в `lib.rs`. Команды и интерфейс менять не придётся. Загрузки сейчас имитирует `src/state/library.tsx`: их нужно будет перенести в Rust.
+
+## Прозрачное окно и профиль
+
+Прозрачное окно включается в «Настройках». Размытие рабочего стола делает система: Blur на Windows 10, Acrylic на Windows 11, vibrancy на macOS (`src-tauri/src/window.rs`). На Linux окно прозрачное, но без размытия. Рамки окна у приложения свои, кроме macOS: там настройки окна лежат в `tauri.macos.conf.json`.
+
+Имя и аватарка хранятся в `profile.json` в папке настроек и никуда не отправляются. Чтобы их видели другие, нужен сервер с учётными записями.

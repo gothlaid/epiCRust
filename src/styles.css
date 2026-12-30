@@ -17,8 +17,10 @@
   --color-line: var(--border-color);
 
   --radius-*: initial;
-  --radius-control: calc(var(--radius) * 0.6);
+  --radius-inner: calc(var(--radius) * 0.6);
+  --radius-control: var(--radius);
   --radius-card: var(--radius);
+  --radius-panel: calc(var(--radius) * 1.3);
 
   --font-sans: "Onest Variable", system-ui, sans-serif;
 }
@@ -53,8 +55,7 @@
     color: var(--text-muted);
   }
 
-  input[type="range"],
-  input[type="checkbox"] {
+  input[type="range"] {
     accent-color: var(--accent);
   }
 
@@ -63,15 +64,50 @@
   }
 }
 
-/* Surface that lets the app background through, controlled by a slider. */
-@utility panel {
-  background: color-mix(in srgb, var(--bg-surface) var(--card-opacity), transparent);
+/*
+ * Glass comes in two kinds. `glass` floats above content (navigation, toolbars,
+ * panels) and blurs what passes under it. `glass-flat` holds content and has the
+ * same edge without the blur, which would be slow on a long page.
+ * Both draw the edge with ::before, so the element must be positioned.
+ */
+@utility glass-flat {
+  background:
+    linear-gradient(to bottom, var(--glass-sheen), transparent 60%),
+    color-mix(
+      in srgb,
+      var(--bg-surface) calc(var(--card-opacity) * var(--glass-factor, 1)),
+      transparent
+    );
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    padding: 1px;
+    border-radius: inherit;
+    background: linear-gradient(
+      155deg,
+      var(--glass-rim),
+      var(--glass-rim-soft) 35% 70%,
+      var(--glass-rim)
+    );
+    mask:
+      linear-gradient(black 0 0) content-box exclude,
+      linear-gradient(black 0 0);
+    pointer-events: none;
+  }
+}
+
+@utility glass {
+  @apply glass-flat;
+  box-shadow: 0 10px 30px var(--glass-shadow);
+  backdrop-filter: blur(22px) saturate(1.7);
 }
 
 @utility field {
-  background: var(--bg-elevated);
+  background: color-mix(in srgb, var(--bg-elevated) 60%, transparent);
   border: 1px solid var(--border-color);
-  border-radius: calc(var(--radius) * 0.6);
+  border-radius: var(--radius);
   color: var(--text-primary);
 }
 
@@ -100,16 +136,111 @@
     background: color-mix(in srgb, var(--bg-base) var(--bg-scrim), transparent);
   }
 
-  .game-panel {
-    margin: 0 0 0 auto;
-    height: 100dvh;
-    max-height: none;
-    width: min(26rem, 100vw);
-    animation: slide-in 180ms ease-out;
+  /* Content dissolves under the top bar instead of being cut off. */
+  .scroll-edge {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    backdrop-filter: blur(10px);
+    mask: linear-gradient(black 45%, transparent);
+    pointer-events: none;
   }
 
-  .game-panel::backdrop {
-    background: color-mix(in srgb, var(--bg-base) 65%, transparent);
+  /* Text sits on these, so they stay denser than other glass. */
+  .modal {
+    background: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+    backdrop-filter: blur(36px) saturate(1.7);
+  }
+
+  .modal::backdrop {
+    background: color-mix(in srgb, var(--bg-base) 45%, transparent);
+  }
+
+  .modal-side {
+    margin: 0.75rem 0.75rem 0.75rem auto;
+    height: calc(100dvh - 1.5rem);
+    max-height: none;
+    width: min(26rem, calc(100vw - 1.5rem));
+    animation: slide-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .modal-center {
+    margin: auto;
+    width: min(24rem, calc(100vw - 1.5rem));
+    animation: scale-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 2.75rem;
+    height: 1.625rem;
+    border-radius: 999px;
+    background: var(--border-color);
+    transition: background 180ms;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--text-primary);
+    transition: transform 180ms;
+  }
+
+  .switch:checked {
+    background: var(--accent);
+  }
+
+  .switch:checked::after {
+    background: var(--accent-text);
+    transform: translateX(1.125rem);
+  }
+}
+
+/* Glass window: the system blurs the desktop, the theme only tints it. */
+[data-glass-window] {
+  --glass-factor: 0.6;
+
+  body {
+    background: transparent;
+  }
+
+  /* Anything may be behind the window, so secondary text needs more contrast. */
+  .text-muted:not([aria-current], [aria-pressed="true"]) {
+    color: color-mix(in srgb, var(--text-primary) 75%, var(--text-muted));
+  }
+
+  /* On a transparent window its blur shows up as a dark strip. */
+  .scroll-edge,
+  .app-background::before {
+    display: none;
+  }
+
+  .app-background::after {
+    background: color-mix(in srgb, var(--bg-base) var(--glass-tint), transparent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-factor: 100;
+  }
+
+  .modal {
+    background: var(--bg-surface);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    transform: scale(0.94);
+    opacity: 0;
   }
 }
 

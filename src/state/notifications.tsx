@@ -21,9 +21,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   return (
     <NotifyContext value={notify}>
       {children}
-      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-16 z-10 flex justify-center px-4">
+      <div
+        role="status"
+        className="pointer-events-none fixed inset-x-0 bottom-20 z-20 flex justify-center px-4"
+      >
         {notice && (
-          <p className="ec-toast max-w-lg rounded-control border border-line bg-elevated px-4 py-2.5 text-sm">
+          <p className="ec-toast glass modal relative max-w-lg rounded-control px-5 py-2.5 text-sm">
             {notice.text}
           </p>
         )}

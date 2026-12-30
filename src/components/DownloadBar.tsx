@@ -9,22 +9,22 @@ export function DownloadBar({ onOpen }: { onOpen(): void }) {
   const waiting = downloads.length - (active ? 1 : 0);
 
   return (
-    <footer className="ec-downloads panel col-span-2 flex h-11 items-center gap-4 border-t border-line px-6 text-sm">
+    <footer className="ec-downloads glass fixed bottom-4 left-[calc(50%+7.25rem)] z-10 flex h-11 max-w-[calc(100vw-18rem)] -translate-x-1/2 items-center gap-4 rounded-full px-5 text-sm whitespace-nowrap">
       {active && title ? (
         <>
           <span className="truncate">Загружается {title}</span>
-          <div className="w-48 shrink-0">
+          <div className="w-32 shrink-0">
             <ProgressBar value={active.progress} label={`Загрузка ${title}`} />
           </div>
           <span className="text-muted tabular-nums">{formatPercent(active.progress)}</span>
-          {waiting > 0 && <span className="text-muted">Ещё в списке: {waiting}</span>}
+          {waiting > 0 && <span className="text-muted">Ещё {waiting}</span>}
         </>
       ) : (
         <span className="text-muted">
           {waiting > 0 ? `Загрузки на паузе: ${waiting}` : "Нет активных загрузок"}
         </span>
       )}
-      <button type="button" onClick={onOpen} className="ml-auto shrink-0 text-muted hover:text-fg">
+      <button type="button" onClick={onOpen} className="shrink-0 text-muted hover:text-fg">
         Все загрузки
       </button>
     </footer>

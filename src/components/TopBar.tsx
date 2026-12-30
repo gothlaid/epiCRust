@@ -1,0 +1,71 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Minus, Square, X } from "lucide-react";
+import { createContext, use, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { isMac } from "../platform";
+import { useSettings } from "../state/settings";
+import { Avatar } from "./Avatar";
+
+export const TopBarSlot = createContext<HTMLElement | null>(null);
+
+/** Puts a page's own controls into the top bar. */
+export function TopBarItem({ children }: { children: ReactNode }) {
+  const slot = use(TopBarSlot);
+  return slot && createPortal(children, slot);
+}
+
+export function TopBar({
+  slotRef,
+  onOpenProfile,
+}: {
+  slotRef(element: HTMLElement | null): void;
+  onOpenProfile(): void;
+}) {
+  const { profile } = useSettings();
+
+  return (
+    <header
+      data-tauri-drag-region
+      className="fixed top-0 right-2.5 left-60 z-10 flex h-19 items-center gap-3 pr-1.5 pl-4"
+    >
+      <div className="scroll-edge" />
+      <div ref={slotRef} data-tauri-drag-region className="flex min-w-0 flex-1" />
+      <button
+        type="button"
+        onClick={onOpenProfile}
+        aria-label={`Профиль: ${profile.name}`}
+        className="ec-profile glass relative flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5 text-sm font-medium"
+      >
+        <Avatar profile={profile} className="size-8 text-sm" />
+        <span className="max-w-28 truncate">{profile.name}</span>
+      </button>
+      {isTauri() && !isMac && <WindowControls />}
+    </header>
+  );
+}
+
+function WindowControls() {
+  const window = getCurrentWindow();
+  const controls = [
+    { label: "Свернуть", Icon: Minus, run: () => window.minimize() },
+    { label: "Развернуть", Icon: Square, run: () => window.toggleMaximize() },
+    { label: "Закрыть окно", Icon: X, run: () => window.close() },
+  ];
+
+  return (
+    <div className="glass relative flex h-11 items-center rounded-full px-1">
+      {controls.map(({ label, Icon, run }) => (
+        <button
+          key={label}
+          type="button"
+          aria-label={label}
+          onClick={() => void run()}
+          className="grid size-9 place-items-center rounded-full text-muted transition-colors hover:bg-elevated hover:text-fg"
+        >
+          <Icon size={Icon === Square ? 13 : 16} aria-hidden />
+        </button>
+      ))}
+    </div>
+  );
+}

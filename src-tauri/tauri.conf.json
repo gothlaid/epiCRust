@@ -10,13 +10,16 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "epiCRust",
         "width": 1280,
         "height": 800,
         "minWidth": 860,
-        "minHeight": 560
+        "minHeight": 560,
+        "transparent": true,
+        "decorations": false
       }
     ],
     "security": {
@@ -29,7 +32,9 @@
       },
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPCONFIG/backgrounds/*"]
+        "scope": [
+          "$APPCONFIG/backgrounds/*"
+        ]
       }
     }
   },

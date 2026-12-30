@@ -1,4 +1,5 @@
 import { Download, LayoutGrid, Palette, Settings, Store } from "lucide-react";
+import { isMac } from "../platform";
 import { useLibrary } from "../state/library";
 
 export type Page = "library" | "downloads" | "store" | "appearance" | "settings";
@@ -15,15 +16,21 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate(page: Pag
   const { downloads } = useLibrary();
 
   return (
-    <nav aria-label="Разделы" className="ec-sidebar panel flex flex-col gap-1 border-r border-line p-3">
-      <p className="px-3 pt-3 pb-5 text-xl font-bold">epiCRust</p>
+    <nav
+      aria-label="Разделы"
+      data-tauri-drag-region
+      className={`ec-sidebar glass fixed top-3 bottom-3 left-3 flex w-52 flex-col gap-1 rounded-panel p-3 ${isMac ? "pt-9" : ""}`}
+    >
+      <p data-tauri-drag-region className="px-3 pt-3 pb-5 text-xl font-bold">
+        epiCRust
+      </p>
       {items.map(({ page: target, label, Icon }) => (
         <button
           key={target}
           type="button"
           aria-current={page === target ? "page" : undefined}
           onClick={() => onNavigate(target)}
-          className="flex items-center gap-3 rounded-control px-3 py-2 text-left text-sm font-medium text-muted transition-colors hover:text-fg aria-[current]:bg-elevated aria-[current]:text-fg"
+          className="flex items-center gap-3 rounded-control px-3 py-2.5 text-left text-sm font-medium text-muted transition-colors hover:text-fg aria-[current]:bg-accent aria-[current]:text-on-accent"
         >
           <Icon size={18} aria-hidden />
           {label}

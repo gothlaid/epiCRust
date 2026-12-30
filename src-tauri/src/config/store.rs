@@ -9,6 +9,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use super::{
     background,
+    profile::Profile,
     theme::{Background, Theme},
 };
 use crate::error::{Error, Result};
@@ -20,6 +21,10 @@ pub struct Preferences {
     pub default_sort: LibrarySort,
     pub reduce_motion: bool,
     pub custom_css_enabled: bool,
+    /// Lets the desktop show through the whole window.
+    pub glass_window: bool,
+    /// How strongly the theme colour covers the desktop, in percent.
+    pub glass_tint: u8,
 }
 
 impl Default for Preferences {
@@ -29,6 +34,8 @@ impl Default for Preferences {
             default_sort: LibrarySort::Title,
             reduce_motion: false,
             custom_css_enabled: true,
+            glass_window: false,
+            glass_tint: 65,
         }
     }
 }
@@ -52,6 +59,7 @@ pub enum LibrarySort {
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub preferences: Preferences,
+    pub profile: Profile,
     /// `None` until the user changes the theme; the frontend has the presets.
     pub theme: Option<Theme>,
     pub custom_css: String,
@@ -92,6 +100,7 @@ impl ConfigStore {
     pub fn settings(&self) -> Result<Settings> {
         Ok(Settings {
             preferences: read_json(&self.dir.join("settings.json"))?.unwrap_or_default(),
+            profile: read_json(&self.dir.join("profile.json"))?.unwrap_or_default(),
             theme: self.theme()?,
             custom_css: read_optional(&self.dir.join("custom.css"))?
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -102,6 +111,11 @@ impl ConfigStore {
 
     pub fn save_preferences(&self, preferences: &Preferences) -> Result<()> {
         write_json(&self.dir.join("settings.json"), preferences)
+    }
+
+    pub fn save_profile(&self, profile: &Profile) -> Result<()> {
+        profile.validate()?;
+        write_json(&self.dir.join("profile.json"), profile)
     }
 
     pub fn save_theme(&self, theme: &Theme) -> Result<()> {
@@ -225,6 +239,11 @@ mod tests {
             ..Preferences::default()
         };
         store.save_preferences(&preferences).unwrap();
+        let profile = Profile {
+            name: "Тест".into(),
+            avatar: None,
+        };
+        store.save_profile(&profile).unwrap();
         store.save_theme(&sample()).unwrap();
         store.save_custom_css(".ec-card { border: 0 }").unwrap();
 
@@ -233,6 +252,7 @@ mod tests {
             .settings()
             .unwrap();
         assert_eq!(settings.preferences, preferences);
+        assert_eq!(settings.profile, profile);
         assert_eq!(settings.theme, Some(sample()));
         assert_eq!(settings.custom_css, ".ec-card { border: 0 }");
     }

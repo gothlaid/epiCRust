@@ -6,14 +6,14 @@
 
 use std::path::PathBuf;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 
 use crate::{
-    config::{Preferences, Settings, Theme},
+    config::{Preferences, Profile, Settings, Theme},
     error::{Error, Result},
     library::{Game, InstallStatus},
-    AppState,
+    window, AppState,
 };
 
 #[tauri::command]
@@ -43,6 +43,16 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 #[tauri::command]
 pub fn save_preferences(state: State<'_, AppState>, preferences: Preferences) -> Result<()> {
     state.config.save_preferences(&preferences)
+}
+
+#[tauri::command]
+pub fn save_profile(state: State<'_, AppState>, profile: Profile) -> Result<()> {
+    state.config.save_profile(&profile)
+}
+
+#[tauri::command]
+pub fn set_window_glass(window: WebviewWindow, enabled: bool) -> Result<()> {
+    window::set_glass(&window, enabled)
 }
 
 #[tauri::command]

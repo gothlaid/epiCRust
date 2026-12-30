@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 const buttonStyles = {
   primary: "bg-accent text-on-accent enabled:hover:bg-accent-hover",
-  secondary: "border border-line bg-elevated text-fg enabled:hover:border-muted",
+  secondary: "glass-flat relative text-fg enabled:hover:bg-elevated",
 };
 
 export function Button({
@@ -13,7 +13,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-2 rounded-control px-4 py-2 text-sm font-semibold transition-colors ${buttonStyles[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-control px-4 py-2 text-sm font-semibold transition enabled:active:scale-97 ${buttonStyles[variant]} ${className}`}
       {...props}
     />
   );
@@ -33,7 +33,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="ec-section panel rounded-card border border-line p-5">
+    <section className="ec-section glass-flat relative rounded-panel p-6">
       <h2 className="text-base font-semibold">{title}</h2>
       {hint && <p className="mt-1 max-w-prose text-sm text-muted">{hint}</p>}
       <div className="mt-4">{children}</div>
@@ -49,7 +49,7 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.floor(value * 100)}
-      className="h-1.5 overflow-hidden rounded-control bg-elevated"
+      className="h-1.5 overflow-hidden rounded-control bg-line"
     >
       <div
         className="h-full origin-left bg-accent transition-transform duration-500 ease-linear"
@@ -62,12 +62,14 @@ export function ProgressBar({ value, label }: { value: number; label: string }) 
 export function Slider({
   label,
   value,
+  min = 0,
   max,
   unit,
   onChange,
 }: {
   label: string;
   value: number;
+  min?: number;
   max: number;
   unit: string;
   onChange(value: number): void;
@@ -83,7 +85,7 @@ export function Slider({
       </span>
       <input
         type="range"
-        min={0}
+        min={min}
         max={max}
         value={value}
         onChange={(event) => onChange(event.target.valueAsNumber)}
@@ -122,7 +124,7 @@ export function Select<T extends string>({
   );
 }
 
-export function Checkbox({
+export function Switch({
   label,
   checked,
   onChange,
@@ -132,14 +134,15 @@ export function Checkbox({
   onChange(checked: boolean): void;
 }) {
   return (
-    <label className="flex items-center gap-2.5 text-sm">
+    <label className="flex items-center justify-between gap-4 text-sm">
+      {label}
       <input
         type="checkbox"
+        role="switch"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="size-4"
+        className="switch"
       />
-      {label}
     </label>
   );
 }

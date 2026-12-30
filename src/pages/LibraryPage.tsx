@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { GameCard } from "../components/GameCard";
 import { GamePanel } from "../components/GamePanel";
+import { TopBarItem } from "../components/TopBar";
 import { PageTitle, Select } from "../components/ui";
 import { useLibrary } from "../state/library";
 import { useSettings } from "../state/settings";
@@ -41,24 +42,34 @@ export function LibraryPage() {
 
   return (
     <>
-      <PageTitle>Библиотека</PageTitle>
-      <div className="mt-5 mb-6 flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          aria-label="Поиск по названию"
-          placeholder="Найти игру"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="field min-w-48 flex-1 px-3 py-2 text-sm"
-        />
-        <div role="group" aria-label="Фильтр" className="field flex p-1 text-sm">
+      <TopBarItem>
+        <div className="glass relative h-11 w-full max-w-md rounded-full">
+          <input
+            type="search"
+            aria-label="Поиск по названию"
+            placeholder="Найти игру"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="size-full rounded-full px-5 text-sm"
+          />
+        </div>
+      </TopBarItem>
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <div className="mr-auto">
+          <PageTitle>Библиотека</PageTitle>
+        </div>
+        <div
+          role="group"
+          aria-label="Фильтр"
+          className="glass-flat relative flex rounded-control p-1 text-sm"
+        >
           {(Object.keys(filterLabels) as LibraryFilter[]).map((key) => (
             <button
               key={key}
               type="button"
               aria-pressed={filter === key}
               onClick={() => setFilter(key)}
-              className="rounded-control px-3 py-1 text-muted hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-on-accent"
+              className="rounded-control px-3 py-1.5 text-muted hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-on-accent"
             >
               {filterLabels[key]}
             </button>

@@ -1,5 +1,5 @@
 import mockLibrary from "../../src-tauri/src/api/mock_library.json";
-import type { Game, InstallStatus, Preferences, Theme } from "../types";
+import type { Game, InstallStatus, Preferences, Profile, Theme } from "../types";
 import type { Backend } from ".";
 
 // Lets the interface be developed in a normal browser. Validation and storage
@@ -41,6 +41,8 @@ const defaultPreferences: Preferences = {
   defaultSort: "title",
   reduceMotion: false,
   customCssEnabled: true,
+  glassWindow: false,
+  glassTint: 65,
 };
 
 export const browserBackend: Backend = {
@@ -60,6 +62,7 @@ export const browserBackend: Backend = {
   async getSettings() {
     return {
       preferences: { ...defaultPreferences, ...read("preferences", {}) },
+      profile: read<Profile>("profile", { name: "Игрок", avatar: null }),
       theme: read<Theme | null>("theme", null),
       customCss: read("css", ""),
       backgroundsDir: "",
@@ -68,6 +71,11 @@ export const browserBackend: Backend = {
   async savePreferences(preferences) {
     write("preferences", preferences);
   },
+  async saveProfile(profile) {
+    write("profile", profile);
+  },
+  // A browser tab cannot be transparent.
+  async setWindowGlass() {},
   async saveTheme(theme) {
     write("theme", theme);
   },

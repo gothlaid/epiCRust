@@ -18,15 +18,15 @@ export function GameCard({
     <button
       type="button"
       onClick={onOpen}
-      className="ec-card panel group flex flex-col overflow-hidden rounded-card border border-line text-left transition-colors hover:border-accent"
+      className="ec-card glass-flat group relative flex flex-col rounded-panel p-2 text-left transition-transform duration-200 hover:scale-102 active:scale-98"
     >
       <img
         src={game.cover}
         alt=""
         draggable={false}
-        className={`aspect-3/4 w-full object-cover transition-opacity ${installed ? "" : "opacity-55 group-hover:opacity-100"}`}
+        className={`aspect-3/4 w-full rounded-card object-cover transition-opacity ${installed ? "" : "opacity-55 group-hover:opacity-100"}`}
       />
-      <span className="flex w-full flex-1 flex-col gap-1 p-3">
+      <span className="flex w-full flex-1 flex-col gap-1 px-2 pt-3 pb-2">
         <span className="truncate text-sm font-semibold">{game.title}</span>
         <span className="truncate text-xs text-muted">{game.genres.join(", ")}</span>
         <span className="mt-1 text-xs text-muted">

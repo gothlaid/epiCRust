@@ -2,7 +2,7 @@ import { Check, FileDown, FileUp, ImagePlus } from "lucide-react";
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { backend } from "../backend";
 import { ColorField } from "../components/ColorField";
-import { Button, Checkbox, PageTitle, Section, Slider } from "../components/ui";
+import { Button, Switch, PageTitle, Section, Slider } from "../components/ui";
 import { errorText, useNotify } from "../state/notifications";
 import { useSettings } from "../state/settings";
 import { themeVariables } from "../theme/apply";
@@ -117,19 +117,19 @@ function PresetButton({
       type="button"
       aria-pressed={selected}
       onClick={onSelect}
-      className="rounded-card border border-line p-2 text-left text-sm font-medium transition-colors hover:border-muted aria-pressed:border-accent"
+      className="rounded-card border-2 border-transparent p-1.5 text-left text-sm font-medium transition-colors hover:border-line aria-pressed:border-accent"
     >
       {/* The preset's variables apply only inside this miniature. */}
       <span
         aria-hidden
         style={themeVariables(preset) as CSSProperties}
-        className="flex h-20 gap-1.5 overflow-hidden rounded-control border border-line bg-app bg-(image:--bg-image) p-1.5"
+        className="flex h-20 gap-1.5 overflow-hidden rounded-inner border border-line bg-app bg-(image:--bg-image) p-1.5"
       >
-        <span className="panel w-1/4 rounded-control" />
+        <span className="relative glass-flat w-1/4 rounded-inner" />
         <span className="flex flex-1 flex-col gap-1.5">
           <span className="h-1.5 w-2/3 rounded-control bg-fg" />
           <span className="h-1.5 w-1/2 rounded-control bg-muted" />
-          <span className="panel mt-auto flex h-8 items-end rounded-control p-1.5">
+          <span className="relative glass-flat mt-auto flex h-8 items-end rounded-inner p-1.5">
             <span className="h-2 w-1/2 rounded-control bg-accent" />
           </span>
         </span>
@@ -157,7 +157,8 @@ function BackgroundSection({
   const setBackground = (next: Theme["background"]) =>
     customise({
       background: next,
-      cardOpacity: background.kind === "none" ? Math.min(theme.cardOpacity, 0.75) : theme.cardOpacity,
+      cardOpacity:
+        background.kind === "none" ? Math.min(theme.cardOpacity, 0.75) : theme.cardOpacity,
     });
 
   const pickFile = async () => {
@@ -229,7 +230,7 @@ function BackgroundSection({
         <Slider
           label="Скругление"
           value={theme.radius}
-          max={24}
+          max={28}
           unit=" px"
           onChange={(radius) => customise({ radius })}
         />
@@ -246,7 +247,7 @@ function CustomCssSection() {
       title="Свой CSS"
       hint="Применяется поверх темы сразу и сохраняется автоматически. Если интерфейс сломался, нажмите Ctrl+Shift+D, чтобы отключить свои стили. Правило @import не поддерживается."
     >
-      <Checkbox
+      <Switch
         label="Применять свой CSS"
         checked={preferences.customCssEnabled}
         onChange={(customCssEnabled) => setPreferences({ customCssEnabled })}

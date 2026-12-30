@@ -9,8 +9,8 @@ import {
 } from "react";
 import { backend } from "../backend";
 import { applyCustomCss, applyTheme } from "../theme/apply";
-import { defaultTheme } from "../theme/presets";
-import type { Preferences, Settings, Theme } from "../types";
+import { defaultTheme, refreshPreset } from "../theme/presets";
+import type { Preferences, Profile, Settings, Theme } from "../types";
 import { errorText, useNotify } from "./notifications";
 import { createSaver } from "./saver";
 
@@ -19,6 +19,8 @@ interface SettingsContextValue extends Omit<Settings, "theme"> {
   setTheme(theme: Theme): void;
   setPreferences(changes: Partial<Preferences>): void;
   setCustomCss(css: string): void;
+  /** Rejects if the profile could not be saved. */
+  saveProfile(profile: Profile): Promise<void>;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -29,10 +31,19 @@ export function useSettings() {
   return value;
 }
 
-export function SettingsProvider({ initial, children }: { initial: Settings; children: ReactNode }) {
+export function SettingsProvider({
+  initial,
+  children,
+}: {
+  initial: Settings;
+  children: ReactNode;
+}) {
   const notify = useNotify();
-  const [theme, setTheme] = useState(initial.theme ?? defaultTheme);
+  const [theme, setTheme] = useState(() =>
+    initial.theme ? refreshPreset(initial.theme) : defaultTheme,
+  );
   const [preferences, setPreferences] = useState(initial.preferences);
+  const [profile, setProfile] = useState(initial.profile);
   const [customCss, setCustomCss] = useState(initial.customCss);
   const { backgroundsDir } = initial;
 
@@ -64,10 +75,30 @@ export function SettingsProvider({ initial, children }: { initial: Settings; chi
     document.documentElement.toggleAttribute("data-reduce-motion", preferences.reduceMotion);
   }, [preferences.reduceMotion]);
 
+  const { glassWindow, glassTint } = preferences;
+  useEffect(() => {
+    const root = document.documentElement;
+    let current = true;
+    if (!glassWindow) root.removeAttribute("data-glass-window");
+    backend
+      .setWindowGlass(glassWindow)
+      // Without the system effect the window must stay opaque.
+      .then(() => current && root.toggleAttribute("data-glass-window", glassWindow))
+      .catch((error) => notify(errorText(error)));
+    return () => {
+      current = false;
+    };
+  }, [glassWindow, notify]);
+
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty("--glass-tint", `${glassTint}%`);
+  }, [glassTint]);
+
   const value = useMemo<SettingsContextValue>(
     () => ({
       theme,
       preferences,
+      profile,
       customCss,
       backgroundsDir,
       setTheme(next) {
@@ -83,8 +114,12 @@ export function SettingsProvider({ initial, children }: { initial: Settings; chi
         setCustomCss(css);
         savers.css(css);
       },
+      async saveProfile(next) {
+        await backend.saveProfile(next);
+        setProfile(next);
+      },
     }),
-    [theme, preferences, customCss, backgroundsDir, savers],
+    [theme, preferences, profile, customCss, backgroundsDir, savers],
   );
 
   // A way back when custom CSS has hidden the interface.

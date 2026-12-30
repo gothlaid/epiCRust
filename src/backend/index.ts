@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import type { Game, InstallStatus, Preferences, Settings, Theme } from "../types";
+import type { Game, InstallStatus, Preferences, Profile, Settings, Theme } from "../types";
 
 export interface Backend {
   getLibrary(): Promise<Game[]>;
@@ -7,6 +7,9 @@ export interface Backend {
   launchGame(id: string): Promise<void>;
   getSettings(): Promise<Settings>;
   savePreferences(preferences: Preferences): Promise<void>;
+  saveProfile(profile: Profile): Promise<void>;
+  /** Turns the system blur behind the window on or off. */
+  setWindowGlass(enabled: boolean): Promise<void>;
   saveTheme(theme: Theme): Promise<void>;
   saveCustomCss(css: string): Promise<void>;
   /** Resolves to false if the user closed the dialog. */

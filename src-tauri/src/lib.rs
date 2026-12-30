@@ -3,6 +3,7 @@ mod commands;
 mod config;
 mod error;
 mod library;
+mod window;
 
 use api::MockEpicClient;
 use config::ConfigStore;
@@ -35,6 +36,8 @@ pub fn run() {
             commands::launch_game,
             commands::get_settings,
             commands::save_preferences,
+            commands::save_profile,
+            commands::set_window_glass,
             commands::save_theme,
             commands::export_theme,
             commands::import_theme,

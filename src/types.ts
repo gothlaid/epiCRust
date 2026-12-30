@@ -26,9 +26,7 @@ export interface ThemeColors {
 }
 
 export type Background =
-  | { kind: "none" }
-  | { kind: "url"; url: string }
-  | { kind: "file"; file: string };
+  { kind: "none" } | { kind: "url"; url: string } | { kind: "file"; file: string };
 
 export interface Theme {
   schemaVersion: 1;
@@ -50,10 +48,20 @@ export interface Preferences {
   defaultSort: LibrarySort;
   reduceMotion: boolean;
   customCssEnabled: boolean;
+  glassWindow: boolean;
+  /** 0 to 100. */
+  glassTint: number;
+}
+
+export interface Profile {
+  name: string;
+  /** PNG data URL. */
+  avatar: string | null;
 }
 
 export interface Settings {
   preferences: Preferences;
+  profile: Profile;
   /** null until the user changes the theme. */
   theme: Theme | null;
   customCss: string;

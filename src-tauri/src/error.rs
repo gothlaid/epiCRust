@@ -13,6 +13,10 @@ pub enum Error {
     InvalidTheme(String),
     #[error("Некорректное изображение: {0}")]
     InvalidImage(String),
+    #[error("Некорректный профиль: {0}")]
+    InvalidProfile(String),
+    #[error("Не удалось изменить окно: {0}")]
+    Window(#[from] tauri::Error),
     #[error("Игра не найдена: {0}")]
     GameNotFound(String),
     #[error("{0}")]

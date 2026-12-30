@@ -3,7 +3,10 @@
  * not write to disk on every event. Unsaved changes are written when the page
  * is hidden or closed.
  */
-export function createSaver<T>(save: (value: T) => Promise<void>, onError: (error: unknown) => void) {
+export function createSaver<T>(
+  save: (value: T) => Promise<void>,
+  onError: (error: unknown) => void,
+) {
   let pending: { value: T } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 

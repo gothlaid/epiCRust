@@ -13,9 +13,24 @@ function backgroundImage(theme: Theme, imageUrl: string | null): string {
   return "none";
 }
 
+// Light on the edges of glass and the shadow under it.
+const darkGlass = {
+  "--glass-rim": "rgb(255 255 255 / 0.34)",
+  "--glass-rim-soft": "rgb(255 255 255 / 0.09)",
+  "--glass-sheen": "rgb(255 255 255 / 0.06)",
+  "--glass-shadow": "rgb(0 0 0 / 0.32)",
+};
+const lightGlass = {
+  "--glass-rim": "rgb(255 255 255 / 0.95)",
+  "--glass-rim-soft": "rgb(0 0 0 / 0.1)",
+  "--glass-sheen": "rgb(255 255 255 / 0.55)",
+  "--glass-shadow": "rgb(0 0 0 / 0.14)",
+};
+
 /** All CSS variables of a theme. Components must not use any other colours. */
 export function themeVariables(theme: Theme, imageUrl: string | null = null) {
   const { colors } = theme;
+  const glass = isDark(colors.bgBase) ? darkGlass : lightGlass;
   return {
     "--bg-base": colors.bgBase,
     "--bg-surface": colors.bgSurface,
@@ -31,6 +46,7 @@ export function themeVariables(theme: Theme, imageUrl: string | null = null) {
     "--radius": `${theme.radius}px`,
     "--bg-image": backgroundImage(theme, imageUrl),
     "--bg-scrim": imageUrl ? "55%" : "0%",
+    ...glass,
   };
 }
 

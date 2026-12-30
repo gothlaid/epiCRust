@@ -4,9 +4,11 @@ import type { Game, InstallStatus, Preferences, Profile, Settings, Theme } from 
 export interface Backend {
   /** Name of the signed-in Epic Games account. */
   getAccount(): Promise<string | null>;
+  /** Lets the user sign in in a window; resolves to null if they close it. */
+  requestLoginCode(): Promise<string | null>;
   /** Opens Epic's sign-in page in the user's browser. */
   openLoginPage(): Promise<void>;
-  /** Takes the text of the page shown after signing in; resolves to the name. */
+  /** Takes the code or the whole page that shows it; resolves to the name. */
   login(code: string): Promise<string>;
   logout(): Promise<void>;
   /** Games from the last refresh, available at once and offline. */

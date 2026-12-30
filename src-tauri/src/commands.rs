@@ -15,7 +15,7 @@ use crate::{
     config::{Preferences, Profile, Settings, Theme},
     error::{Error, Result},
     library::Game,
-    window, AppState,
+    login_window, window, AppState,
 };
 
 /// Games from the last refresh, available at once and offline.
@@ -35,8 +35,15 @@ pub fn get_account(state: State<'_, AppState>) -> Option<String> {
     state.library.account()
 }
 
-/// Opens Epic's sign-in page in the user's browser, so the password is never
-/// typed into this app.
+/// Shows Epic's sign-in page in a window and waits for the one-time code.
+/// Returns `None` if the user closed the window.
+#[tauri::command(async)]
+pub fn request_login_code(app: AppHandle) -> Result<Option<String>> {
+    login_window::request_code(&app)
+}
+
+/// Opens the same page in the user's browser, where the code has to be copied
+/// by hand.
 #[tauri::command]
 pub fn open_login_page(app: AppHandle) -> Result<()> {
     app.opener().open_url(LOGIN_URL, None::<&str>)?;

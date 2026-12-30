@@ -3,6 +3,7 @@ mod commands;
 mod config;
 mod error;
 mod library;
+mod login_window;
 mod window;
 
 use api::LegendaryClient;
@@ -35,6 +36,7 @@ pub fn run() {
             commands::get_library,
             commands::refresh_library,
             commands::get_account,
+            commands::request_login_code,
             commands::open_login_page,
             commands::login,
             commands::logout,

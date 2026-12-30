@@ -2,7 +2,6 @@ import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GameCard } from "../components/GameCard";
 import { GamePanel } from "../components/GamePanel";
-import { SignIn } from "../components/SignIn";
 import { TopBarItem } from "../components/TopBar";
 import { Button, PageTitle, Select } from "../components/ui";
 import { useLibrary } from "../state/library";
@@ -25,7 +24,7 @@ const compare: Record<LibrarySort, (a: Game, b: Game) => number> = {
 };
 
 export function LibraryPage() {
-  const { account, games, refreshing, refresh, downloads } = useLibrary();
+  const { games, refreshing, refresh, downloads } = useLibrary();
   const { preferences } = useSettings();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(preferences.defaultFilter);
@@ -44,9 +43,6 @@ export function LibraryPage() {
   }, [games, query, filter, sort, hasPlaytime]);
 
   const openGame = games.find((game) => game.id === openId);
-
-  if (account === undefined) return <PageTitle>Библиотека</PageTitle>;
-  if (account === null) return <SignIn />;
 
   return (
     <>

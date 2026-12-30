@@ -57,6 +57,7 @@ export const browserBackend: Backend = {
   getLibrary: async () => (read("account", null) ? getLibrary() : []),
   refreshLibrary: getLibrary,
   getAccount: async () => read<string | null>("account", null),
+  requestLoginCode: async () => "demo",
   async openLoginPage() {},
   // Any text signs in to a fictional account.
   async login() {

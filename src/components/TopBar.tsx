@@ -7,7 +7,22 @@ import { isMac } from "../platform";
 import { useSettings } from "../state/settings";
 import { Avatar } from "./Avatar";
 
+// macOS draws its own buttons.
+const showWindowControls = isTauri() && !isMac;
+
 export const TopBarSlot = createContext<HTMLElement | null>(null);
+
+/** Lets the user move and close the window while there is no top bar. */
+export function TitleBar() {
+  return (
+    <header
+      data-tauri-drag-region
+      className="fixed inset-x-0 top-0 z-10 flex h-19 items-center justify-end px-4"
+    >
+      {showWindowControls && <WindowControls />}
+    </header>
+  );
+}
 
 /** Puts a page's own controls into the top bar. */
 export function TopBarItem({ children }: { children: ReactNode }) {
@@ -40,7 +55,7 @@ export function TopBar({
         <Avatar profile={profile} className="size-8 text-sm" />
         <span className="max-w-28 truncate">{profile.name}</span>
       </button>
-      {isTauri() && !isMac && <WindowControls />}
+      {showWindowControls && <WindowControls />}
     </header>
   );
 }

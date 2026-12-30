@@ -2,12 +2,14 @@ import { useState } from "react";
 import { DownloadBar } from "./components/DownloadBar";
 import { ProfileDialog } from "./components/ProfileDialog";
 import { Sidebar, type Page } from "./components/Sidebar";
-import { TopBar, TopBarSlot } from "./components/TopBar";
+import { TitleBar, TopBar, TopBarSlot } from "./components/TopBar";
 import { AppearancePage } from "./pages/AppearancePage";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SignInPage } from "./pages/SignInPage";
 import { StorePage } from "./pages/StorePage";
+import { useLibrary } from "./state/library";
 
 const pages: Record<Page, () => React.JSX.Element> = {
   library: LibraryPage,
@@ -18,6 +20,25 @@ const pages: Record<Page, () => React.JSX.Element> = {
 };
 
 export function App() {
+  const { account } = useLibrary();
+
+  return (
+    <>
+      <div className="app-background" />
+      {account ? (
+        <Launcher />
+      ) : (
+        <>
+          {/* Nothing while loading, so the sign-in screen does not flash. */}
+          {account === null && <SignInPage />}
+          <TitleBar />
+        </>
+      )}
+    </>
+  );
+}
+
+function Launcher() {
   const [page, setPage] = useState<Page>("library");
   const [profileOpen, setProfileOpen] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -25,7 +46,6 @@ export function App() {
 
   return (
     <TopBarSlot value={slot}>
-      <div className="app-background" />
       {/* Fills the window, so content passes under the floating glass. */}
       <main key={page} className="ec-main h-dvh overflow-y-auto pt-20 pr-6 pb-24 pl-64">
         <CurrentPage />

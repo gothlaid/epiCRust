@@ -1,5 +1,6 @@
 import { Download, LayoutGrid, Palette, Settings, Store } from "lucide-react";
 import { isMac } from "../platform";
+import { Logo } from "./Logo";
 import { useLibrary } from "../state/library";
 
 export type Page = "library" | "downloads" | "store" | "appearance" | "settings";
@@ -21,7 +22,11 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate(page: Pag
       data-tauri-drag-region
       className={`ec-sidebar glass fixed top-3 bottom-3 left-3 flex w-52 flex-col gap-1 rounded-panel p-3 ${isMac ? "pt-9" : ""}`}
     >
-      <p data-tauri-drag-region className="px-3 pt-3 pb-5 text-xl font-bold">
+      <p
+        data-tauri-drag-region
+        className="flex items-center gap-2.5 px-2 pt-2 pb-4 text-xl font-bold"
+      >
+        <Logo className="pointer-events-none size-9" />
         epiCRust
       </p>
       {items.map(({ page: target, label, Icon }) => (

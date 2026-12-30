@@ -5,6 +5,7 @@ export const tauriBackend: Backend = {
   getLibrary: () => invoke("get_library"),
   refreshLibrary: () => invoke("refresh_library"),
   getAccount: () => invoke("get_account"),
+  requestLoginCode: () => invoke("request_login_code"),
   openLoginPage: () => invoke("open_login_page"),
   login: (code) => invoke("login", { code }),
   logout: () => invoke("logout"),

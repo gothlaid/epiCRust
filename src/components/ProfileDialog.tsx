@@ -6,14 +6,12 @@ import { Avatar } from "./Avatar";
 import { AvatarEditor } from "./AvatarEditor";
 import { EpicAccount } from "./EpicAccount";
 import { Modal } from "./Modal";
-import { typeLatin } from "./latinKeys";
-import { Button, Switch } from "./ui";
+import { Button } from "./ui";
 
 export function ProfileDialog({ onClose }: { onClose(): void }) {
   const { profile, saveProfile } = useSettings();
   const t = useText();
   const [name, setName] = useState(profile.name);
-  const [latin, setLatin] = useState(false);
   const [avatar, setAvatar] = useState(profile.avatar);
   const [image, setImage] = useState<ImageBitmap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,12 +87,10 @@ export function ProfileDialog({ onClose }: { onClose(): void }) {
                 value={name}
                 maxLength={32}
                 required
-                onKeyDown={latin ? typeLatin : undefined}
                 onChange={(event) => setName(event.target.value)}
                 className="field mt-1.5 block w-full px-4 py-2.5"
               />
             </label>
-            <Switch label={t.latinKeys} checked={latin} onChange={setLatin} />
             <p className="text-sm text-muted">{t.profileIsLocal}</p>
             <Button type="submit" variant="primary" disabled={!name.trim()}>
               {t.save}

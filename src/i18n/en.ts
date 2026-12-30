@@ -64,7 +64,6 @@ export const en: Messages = {
   badImage: "Couldn’t open the picture. Try PNG, JPEG or WebP.",
   replaceImage: "Replace",
   name: "Name",
-  latinKeys: "Type in English letters",
   profileIsLocal: "Your profile is stored only on this computer.",
   save: "Save",
   epicAccount: "Epic Games account",

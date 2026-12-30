@@ -64,7 +64,6 @@ export const ru = {
   badImage: "Не удалось открыть картинку. Попробуйте PNG, JPEG или WebP.",
   replaceImage: "Заменить",
   name: "Имя",
-  latinKeys: "Печатать английскими буквами",
   profileIsLocal: "Профиль хранится только на этом компьютере.",
   save: "Сохранить",
   epicAccount: "Аккаунт Epic Games",

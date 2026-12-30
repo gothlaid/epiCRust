@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     api::{EpicClient, GameSize, Installation, WaitForExit},
     error::{Error, Result},
+    language::tr,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,7 +103,15 @@ impl Library {
 
     /// Asks Epic for the current list. The cache survives a failure.
     pub fn refresh(&self) -> Result<Vec<Game>> {
+        let account = self.client.account();
         let games = self.client.fetch_library()?;
+        // This takes a while, and the games belong to the account.
+        if self.client.account() != account {
+            return Err(Error::Epic(tr!(
+                "аккаунт сменился, обновите библиотеку ещё раз",
+                "the account has changed, refresh the library again"
+            )));
+        }
         cache::write(&self.cache_path, &games)?;
         Ok(self.with_status(games))
     }
@@ -264,6 +273,18 @@ mod tests {
         offline.logout().unwrap();
         assert!(offline.games().is_empty());
         offline.logout().unwrap();
+    }
+
+    #[test]
+    fn games_loaded_during_logout_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = Arc::new(MockEpicClient::default());
+        client
+            .signs_out
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+        let library = Library::new(client, dir.path().join("cache.json"));
+        assert!(library.refresh().is_err());
+        assert!(library.games().is_empty());
     }
 
     #[test]

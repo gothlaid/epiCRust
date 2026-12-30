@@ -8,7 +8,7 @@ const customSheet = new CSSStyleSheet();
 document.adoptedStyleSheets = [themeSheet, customSheet];
 
 function backgroundImage(theme: Theme, imageUrl: string | null): string {
-  if (imageUrl) return `url("${imageUrl.replace(/["\\\n]/g, encodeURIComponent)}")`;
+  if (imageUrl) return `url("${imageUrl.replace(/["\\\s]/g, encodeURIComponent)}")`;
   if (theme.gradient.length > 1) return `linear-gradient(135deg, ${theme.gradient.join(", ")})`;
   return "none";
 }

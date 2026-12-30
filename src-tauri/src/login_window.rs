@@ -7,12 +7,15 @@
 use std::sync::mpsc;
 
 use tauri::{
-    webview::{NewWindowResponse, PageLoadEvent},
-    AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    webview::PageLoadEvent, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
-use crate::language::tr;
-use crate::{api::LOGIN_URL, error::Result};
+use crate::{
+    api::LOGIN_URL,
+    error::Result,
+    language::tr,
+    window::{allow_popup, is_web_page},
+};
 
 const LABEL: &str = "epic-login";
 
@@ -54,10 +57,11 @@ pub fn request_code(app: &AppHandle) -> Result<Option<String>> {
                 let _ = on_code.send(Some(code));
                 false
             }
-            None => true,
+            None => is_web_page(url),
         })
+        .on_download(|_, _| false)
         // Signing in through Google, Steam and others opens a pop-up.
-        .on_new_window(|_, _| NewWindowResponse::Allow)
+        .on_new_window(|url, _| allow_popup(&url))
         .on_page_load(|window, payload| {
             if payload.event() == PageLoadEvent::Finished && shows_code(payload.url()) {
                 let _ = window.eval(PASS_CODE_ON);

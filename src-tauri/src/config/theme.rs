@@ -55,6 +55,11 @@ pub enum Background {
     },
 }
 
+/// Ends up in a style sheet, where a line break could start new rules.
+fn is_image_address(url: &str) -> bool {
+    url.starts_with("https://") && !url.contains(|c: char| c.is_control() || c.is_whitespace())
+}
+
 impl Theme {
     /// Themes are shared between users, so nothing in them is trusted: the
     /// values end up in a style sheet and in file paths.
@@ -118,7 +123,7 @@ impl Theme {
         }
 
         match &self.background {
-            Background::Url { url } if !url.starts_with("https://") => fail(tr!(
+            Background::Url { url } if !is_image_address(url) => fail(tr!(
                 "адрес фона должен начинаться с https://",
                 "the background address must start with https://"
             )),
@@ -189,6 +194,10 @@ pub mod tests {
         let mut insecure = sample();
         insecure.background = Background::Url {
             url: "file:///etc/passwd".into(),
+        };
+        assert!(insecure.validate().is_err());
+        insecure.background = Background::Url {
+            url: "https://example.com/a\r); } * { display: none".into(),
         };
         assert!(insecure.validate().is_err());
     }

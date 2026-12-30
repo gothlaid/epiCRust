@@ -65,9 +65,11 @@ pub fn login(state: State<'_, AppState>, code: String) -> Result<String> {
 
 #[tauri::command(async)]
 pub fn logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
-    state.downloads.pause_all()?;
-    state.library.logout()?;
-    store::forget(&app)
+    // A running legendary could write the session back.
+    state.downloads.halt()?;
+    // First, so that a failure leaves the user signed in everywhere.
+    store::forget(&app)?;
+    state.library.logout()
 }
 
 #[tauri::command(async)]
@@ -175,11 +177,12 @@ pub fn save_preferences(
     state: State<'_, AppState>,
     preferences: Preferences,
 ) -> Result<()> {
+    state.config.save_preferences(&preferences)?;
     if preferences.language != Language::current() {
         preferences.language.make_current();
         store::open(&app, &StorePage::Home)?;
     }
-    state.config.save_preferences(&preferences)
+    Ok(())
 }
 
 #[tauri::command]

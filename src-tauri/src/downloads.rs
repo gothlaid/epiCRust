@@ -3,7 +3,7 @@
 //! It is stored on disk, so closing the launcher only interrupts a download.
 
 use std::{
-    fs,
+    fs, io,
     path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -53,7 +53,7 @@ pub struct Download {
     pub eta_seconds: Option<u64>,
     pub error: Option<String>,
     folder: PathBuf,
-    /// The folder did not exist before, so cancelling may delete it.
+    /// The download has created the folder, so cancelling may delete it.
     owns_folder: bool,
 }
 
@@ -89,8 +89,9 @@ impl Download {
     fn new(game_id: String, base_id: Option<String>, update: bool, folder: PathBuf) -> Self {
         Self {
             game_id,
-            // The folder of an add-on belongs to the game.
-            owns_folder: base_id.is_none() && !update && !folder.exists(),
+            // Known only when the download starts: until then anything could
+            // appear in the folder.
+            owns_folder: false,
             base_id,
             stage: Stage::Queued,
             update,
@@ -156,7 +157,11 @@ impl Downloads {
     pub fn start(&self, id: &str, games_dir: &Path) -> Result<()> {
         let wanted = match self.0.library.dlc(id) {
             Some((game, dlc)) => vec![plan_dlc(game, dlc)?],
-            None => plan_game(self.0.library.game(id)?, games_dir)?,
+            None => {
+                let game = self.0.library.game(id)?;
+                let folder = self.folder_for(&game, games_dir);
+                plan_game(game, folder)?
+            }
         };
 
         let mut state = self.lock();
@@ -181,6 +186,41 @@ impl Downloads {
         Ok(())
     }
 
+    /// Two games may ask for a folder with the same name. Sharing it would mix
+    /// their files, and removing one would damage the other.
+    fn folder_for(&self, game: &Game, games_dir: &Path) -> PathBuf {
+        if let Some(folder) = &game.install_path {
+            return folder.clone();
+        }
+        let name = if game.folder_name.is_empty() {
+            &game.id
+        } else {
+            &game.folder_name
+        };
+        let folder = games_dir.join(name);
+        // Most systems ignore the case of file names.
+        let same = |other: &Path| {
+            other.to_string_lossy().to_lowercase() == folder.to_string_lossy().to_lowercase()
+        };
+        let taken = self
+            .0
+            .library
+            .games()
+            .iter()
+            .filter(|other| other.id != game.id)
+            .any(|other| other.install_path.as_deref().is_some_and(same))
+            || self
+                .lock()
+                .items
+                .iter()
+                .any(|item| item.game_id != game.id && same(&item.folder));
+        if taken {
+            games_dir.join(format!("{name} {}", game.id))
+        } else {
+            folder
+        }
+    }
+
     pub fn resume(&self, id: &str) -> Result<()> {
         let mut state = self.lock();
         if let Some(item) = state.item(id) {
@@ -199,7 +239,7 @@ impl Downloads {
         self.pause_where(|item| item.game_id == id)
     }
 
-    pub fn pause_all(&self) -> Result<()> {
+    fn pause_all(&self) -> Result<()> {
         self.pause_where(|_| true)
     }
 
@@ -289,6 +329,10 @@ impl Downloads {
             return;
         };
         item.stage = Stage::Preparing;
+        // Later the folder has files of this download in it.
+        if item.total_mb.is_none() && item.base_id.is_none() && !item.update {
+            item.owns_folder |= is_free(&item.folder);
+        }
         let item = item.clone();
         let stop = Arc::new(AtomicBool::new(false));
         state.running = Some(Running {
@@ -378,6 +422,13 @@ impl Downloads {
         self.run_next();
     }
 
+    /// Pauses everything and waits until nothing is running.
+    pub fn halt(&self) -> Result<()> {
+        self.pause_all()?;
+        self.wait_until_idle();
+        Ok(())
+    }
+
     /// Interrupts the download when the app closes. It continues next time.
     pub fn shut_down(&self) {
         {
@@ -388,6 +439,11 @@ impl Downloads {
             }
             let _ = self.changed(&state);
         }
+        self.wait_until_idle();
+    }
+
+    /// Gives up after some time: installers of a game cannot be interrupted.
+    fn wait_until_idle(&self) {
         let deadline = Instant::now() + Duration::from_secs(7);
         while self.lock().running.is_some() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(50));
@@ -427,7 +483,7 @@ impl Downloads {
     }
 }
 
-fn plan_game(game: Game, games_dir: &Path) -> Result<Vec<Download>> {
+fn plan_game(game: Game, folder: PathBuf) -> Result<Vec<Download>> {
     if let Some(store) = &game.store {
         return Err(Error::NotSupported(tr!(
             "Эту игру устанавливает другой лаунчер: {store}",
@@ -441,13 +497,6 @@ fn plan_game(game: Game, games_dir: &Path) -> Result<Vec<Download>> {
             "The game is already installed"
         )));
     }
-    let folder = game.install_path.unwrap_or_else(|| {
-        games_dir.join(if game.folder_name.is_empty() {
-            &game.id
-        } else {
-            &game.folder_name
-        })
-    });
     let mut downloads = vec![Download::new(game.id.clone(), None, update, folder.clone())];
     // An add-on of an older version may not work with the updated game.
     for dlc in game.dlcs.into_iter().filter(|dlc| dlc.update_available) {
@@ -489,6 +538,14 @@ fn plan_dlc(game: Game, dlc: Dlc) -> Result<Download> {
         ));
     }
     Ok(Download::new(dlc.id, Some(game.id), update, folder))
+}
+
+/// Missing or empty, so that everything in it will come from the download.
+fn is_free(folder: &Path) -> bool {
+    match fs::read_dir(folder) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    }
 }
 
 /// Deletes a file and the folders that become empty. The names come from
@@ -614,6 +671,51 @@ mod tests {
         test.client.hold.store(false, Ordering::Relaxed);
         wait("empty queue", || test.downloads.list().is_empty());
         test.idle();
+    }
+
+    #[test]
+    fn games_never_share_a_folder() {
+        let test = setup(true);
+        let games = test.downloads.0.library.games();
+        let mut first = games[0].clone();
+        let mut second = games[1].clone();
+        first.folder_name = "Fir".into();
+        second.folder_name = "FIR".into();
+        let dir = test.games_dir();
+        let folder = test.downloads.folder_for(&first, &dir);
+        assert_eq!(folder, dir.join("Fir"));
+        let queued = plan_game(first.clone(), folder.clone()).unwrap();
+        test.downloads.lock().items.extend(queued);
+        assert_eq!(
+            test.downloads.folder_for(&second, &dir),
+            dir.join(format!("FIR {}", second.id))
+        );
+        assert_eq!(test.downloads.folder_for(&first, &dir), folder);
+    }
+
+    #[test]
+    fn files_that_appear_while_waiting_are_kept() {
+        let test = setup(true);
+        let first = test.start(0);
+        let second = test.start(1);
+        wait("downloading", || {
+            stage(&test.downloads, first) == Some(Stage::Downloading)
+        });
+        let folder = test.games_dir().join(second);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("save.dat"), "mine").unwrap();
+        // Cancelled before it has started.
+        test.downloads.cancel(second).unwrap();
+        assert!(folder.join("save.dat").exists());
+
+        let second = test.start(1);
+        test.downloads.cancel(first).unwrap();
+        wait("the second game", || {
+            stage(&test.downloads, second) == Some(Stage::Downloading)
+        });
+        test.downloads.cancel(second).unwrap();
+        test.idle();
+        assert!(folder.join("save.dat").exists());
     }
 
     #[test]

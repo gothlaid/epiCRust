@@ -1,6 +1,6 @@
 use std::{
-    fs,
-    io::ErrorKind,
+    fs::{self, File},
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
 };
 
@@ -234,18 +234,22 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     write_atomic(path, &serde_json::to_vec_pretty(value)?)
 }
 
-/// Writes to a temporary file first, so a crash cannot leave half a file.
 fn default_games_dir() -> PathBuf {
     std::env::home_dir().unwrap_or_default().join("Games")
 }
 
+/// Writes to a temporary file first, so a crash cannot leave half a file.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
-    fs::write(&temporary, bytes)?;
+    let mut file = File::create(&temporary)?;
+    file.write_all(bytes)?;
+    // Otherwise a power cut may leave an empty file under the final name.
+    file.sync_all()?;
+    drop(file);
     fs::rename(&temporary, path)?;
     Ok(())
 }

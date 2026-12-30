@@ -16,6 +16,7 @@ use tauri::{
 use crate::{
     error::{Error, Result},
     language::{tr, Language},
+    window::{allow_popup, is_web_page},
 };
 
 const LABEL: &str = "epic-store";
@@ -136,12 +137,11 @@ fn builder(app: &AppHandle, url: Url) -> Result<WebviewBuilder<tauri::Wry>> {
     let handle = app.clone();
     Ok(WebviewBuilder::new(LABEL, WebviewUrl::External(url))
         .data_directory(data_dir(app)?)
-        // Links that would start the official launcher do nothing.
-        .on_navigation(|url| matches!(url.scheme(), "https" | "about" | "blob" | "data"))
+        .on_navigation(is_web_page)
         .on_new_window(move |url, _| {
             if url.host_str() != Some(HOST) {
                 // Signing in and paying through other services opens pop-ups.
-                return NewWindowResponse::Allow;
+                return allow_popup(&url);
             }
             let handle = handle.clone();
             // The web view cannot be used while it waits for this answer.

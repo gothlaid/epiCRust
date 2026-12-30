@@ -25,6 +25,9 @@ pub struct MockEpicClient {
     installed: Mutex<HashMap<String, PathBuf>>,
     /// While set, an install writes its first file and then waits.
     pub hold: AtomicBool,
+    /// Signs out while the list of games is being loaded.
+    pub signs_out: AtomicBool,
+    signed_out: AtomicBool,
     pub fail: AtomicBool,
     pub save_folder: Mutex<PathBuf>,
     /// Contents and time of the only save file.
@@ -39,7 +42,7 @@ pub const MOCK_DLC: &str = "mock-dlc";
 
 impl EpicClient for MockEpicClient {
     fn account(&self) -> Option<String> {
-        Some("Mock".to_owned())
+        (!self.signed_out.load(Ordering::Relaxed)).then(|| "Mock".to_owned())
     }
 
     fn login(&self, _code: &str) -> Result<String> {
@@ -55,6 +58,9 @@ impl EpicClient for MockEpicClient {
     }
 
     fn fetch_library(&self) -> Result<Vec<Game>> {
+        if self.signs_out.load(Ordering::Relaxed) {
+            self.signed_out.store(true, Ordering::Relaxed);
+        }
         let mut games: Vec<Game> = serde_json::from_str(include_str!("mock_library.json"))?;
         games[0].cloud_saves = true;
         games[0].dlcs = vec![Dlc {
@@ -144,6 +150,9 @@ impl EpicClient for MockEpicClient {
     }
 
     fn launch(&self, _id: &str) -> Result<WaitForExit> {
+        while self.hold.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(5));
+        }
         Ok(Box::new(|| {}))
     }
 

@@ -518,6 +518,7 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
     let listed: Vec<ListedGame> = serde_json::from_slice(json)?;
     Ok(listed
         .into_iter()
+        .filter(|game| is_safe_id(&game.app_name))
         .map(|mut game| {
             let version = game.take_version();
             let metadata = game.metadata.unwrap_or_default();
@@ -552,7 +553,12 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
                 developer: metadata.developer.unwrap_or_default(),
                 genres: Vec::new(),
                 playtime_minutes: None,
-                dlcs: game.dlcs.into_iter().map(parse_dlc).collect(),
+                dlcs: game
+                    .dlcs
+                    .into_iter()
+                    .filter(|dlc| is_safe_id(&dlc.app_name))
+                    .map(parse_dlc)
+                    .collect(),
                 id: game.app_name,
                 title: game.app_title,
             }
@@ -571,6 +577,13 @@ fn parse_dlc(mut dlc: ListedGame) -> Dlc {
         size_mb: None,
         update_available: false,
     }
+}
+
+/// Ids become arguments of legendary and names of files.
+fn is_safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with(['-', '.'])
+        && !id.contains(|c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c))
 }
 
 /// A name that is a single folder on every system.
@@ -699,6 +712,14 @@ mod tests {
         assert_eq!(games[1].store, None);
         assert_eq!(folder_name("..", "Oak"), "Oak");
         assert_eq!(games[1].cover, None);
+    }
+
+    #[test]
+    fn refuses_dangerous_ids() {
+        assert!(is_safe_id("9d2d0eb64d5c44529cece33fe2a46482") && is_safe_id("Fir_1.0-a"));
+        for id in ["", "--delete", "..", "../Fir", "a\\b", "C:"] {
+            assert!(!is_safe_id(id), "{id}");
+        }
     }
 
     #[test]

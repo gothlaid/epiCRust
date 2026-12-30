@@ -112,6 +112,56 @@
     overflow: hidden;
   }
 
+  /* Opaque colours only, so that a page full of these scrolls smoothly. */
+  .blank-cover {
+    --cover-base: color-mix(in srgb, var(--accent) var(--cover-tint), var(--bg-elevated));
+    --cover-gear: color-mix(in srgb, var(--accent) 32%, var(--cover-base));
+    container-type: size;
+    display: block;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(to bottom, var(--cover-base) 35%, var(--bg-elevated));
+  }
+
+  .blank-cover svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 78cqmin;
+    translate: -50% -50%;
+    /* The colour the logo is drawn with. */
+    --accent: var(--cover-gear);
+  }
+
+  .blank-cover-title {
+    display: none;
+  }
+
+  /* A poster: elsewhere the title is right next to the cover. */
+  @container (min-width: 7rem) and (orientation: portrait) {
+    .blank-cover svg {
+      top: 28%;
+      left: calc(50% + var(--cover-x));
+      width: 105cqw;
+      rotate: var(--cover-turn);
+    }
+
+    .blank-cover-title {
+      position: absolute;
+      inset: auto 9cqw 9cqw;
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 4;
+      font-size: 11.5cqw;
+      font-weight: 700;
+      line-height: 1.15;
+      overflow-wrap: break-word;
+      text-wrap: balance;
+      color: var(--text-primary);
+    }
+  }
+
   /* Extends past the edges, because blur fades out near them. */
   .app-background::before {
     content: "";

@@ -1,13 +1,37 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { Game } from "../types";
+import { Logo } from "./Logo";
 
-/** Shows the title when a game has no cover or it fails to load. */
+/** Always the same number for the same game, from 0 up to `count`. */
+function pick(id: string, count: number) {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash % count;
+}
+
+/** Drawn in the colours of the theme; the id makes covers side by side differ. */
+function BlankCover({ game, className }: { game: Pick<Game, "id" | "title">; className: string }) {
+  const style = {
+    "--cover-tint": `${10 + pick(game.id, 5) * 7}%`,
+    "--cover-turn": `${pick(game.id, 7) * 9 - 27}deg`,
+    "--cover-x": `${pick(game.id, 3) * 30 - 30}%`,
+  } as CSSProperties;
+
+  return (
+    <span aria-hidden style={style} className={`blank-cover ${className}`}>
+      <Logo />
+      <span className="blank-cover-title">{game.title}</span>
+    </span>
+  );
+}
+
+/** Epic has no pictures for some items, and a picture may fail to load. */
 export function Cover({
   game,
   className,
   width = 480,
 }: {
-  game: Pick<Game, "title" | "cover">;
+  game: Pick<Game, "id" | "title" | "cover">;
   className: string;
   /** Pixels to ask Epic for; the height follows from the 3:4 shape. */
   width?: number;
@@ -29,11 +53,6 @@ export function Cover({
       className={className}
     />
   ) : (
-    <span
-      aria-hidden
-      className={`grid place-items-center overflow-hidden bg-elevated p-3 text-center text-sm font-semibold text-muted ${className}`}
-    >
-      {game.title}
-    </span>
+    <BlankCover game={game} className={className} />
   );
 }

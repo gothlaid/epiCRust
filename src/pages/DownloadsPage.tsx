@@ -26,7 +26,7 @@ export function DownloadsPage() {
           return (
             <li
               key={game.id}
-              className="hl-download panel flex items-center gap-4 rounded-card border border-line p-3"
+              className="ec-download panel flex items-center gap-4 rounded-card border border-line p-3"
             >
               <img src={game.cover} alt="" className="h-20 w-15 rounded-control object-cover" />
               <div className="min-w-0 flex-1">

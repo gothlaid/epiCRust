@@ -9,7 +9,7 @@ export function DownloadBar({ onOpen }: { onOpen(): void }) {
   const waiting = downloads.length - (active ? 1 : 0);
 
   return (
-    <footer className="hl-downloads panel col-span-2 flex h-11 items-center gap-4 border-t border-line px-6 text-sm">
+    <footer className="ec-downloads panel col-span-2 flex h-11 items-center gap-4 border-t border-line px-6 text-sm">
       {active && title ? (
         <>
           <span className="truncate">Загружается {title}</span>

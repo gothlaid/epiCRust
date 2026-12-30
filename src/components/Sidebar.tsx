@@ -15,8 +15,8 @@ export function Sidebar({ page, onNavigate }: { page: Page; onNavigate(page: Pag
   const { downloads } = useLibrary();
 
   return (
-    <nav aria-label="Разделы" className="hl-sidebar panel flex flex-col gap-1 border-r border-line p-3">
-      <p className="px-3 pt-3 pb-5 text-xl font-bold">Hearth</p>
+    <nav aria-label="Разделы" className="ec-sidebar panel flex flex-col gap-1 border-r border-line p-3">
+      <p className="px-3 pt-3 pb-5 text-xl font-bold">epiCRust</p>
       {items.map(({ page: target, label, Icon }) => (
         <button
           key={target}

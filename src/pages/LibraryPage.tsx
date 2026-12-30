@@ -67,7 +67,7 @@ export function LibraryPage() {
         <Select label="Сортировка" value={sort} options={sortLabels} onChange={setSort} />
       </div>
 
-      <div className="hl-grid grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
+      <div className="ec-grid grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
         {visible.map((game) => (
           <GameCard
             key={game.id}

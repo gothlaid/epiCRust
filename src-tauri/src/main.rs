@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    hearth_launcher_lib::run()
+    epicrust_lib::run()
 }

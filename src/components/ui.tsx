@@ -33,7 +33,7 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="hl-section panel rounded-card border border-line p-5">
+    <section className="ec-section panel rounded-card border border-line p-5">
       <h2 className="text-base font-semibold">{title}</h2>
       {hint && <p className="mt-1 max-w-prose text-sm text-muted">{hint}</p>}
       <div className="mt-4">{children}</div>

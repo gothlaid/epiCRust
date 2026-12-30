@@ -226,7 +226,7 @@ mod tests {
         };
         store.save_preferences(&preferences).unwrap();
         store.save_theme(&sample()).unwrap();
-        store.save_custom_css(".hl-card { border: 0 }").unwrap();
+        store.save_custom_css(".ec-card { border: 0 }").unwrap();
 
         let settings = ConfigStore::open(dir.path().into())
             .unwrap()
@@ -234,7 +234,7 @@ mod tests {
             .unwrap();
         assert_eq!(settings.preferences, preferences);
         assert_eq!(settings.theme, Some(sample()));
-        assert_eq!(settings.custom_css, ".hl-card { border: 0 }");
+        assert_eq!(settings.custom_css, ".ec-card { border: 0 }");
     }
 
     #[test]

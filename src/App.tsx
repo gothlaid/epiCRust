@@ -24,7 +24,7 @@ export function App() {
       <div className="app-background" />
       <div className="grid h-dvh grid-cols-[13.5rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
         <Sidebar page={page} onNavigate={setPage} />
-        <main key={page} className="hl-main overflow-y-auto px-8 py-7">
+        <main key={page} className="ec-main overflow-y-auto px-8 py-7">
           <CurrentPage />
         </main>
         <DownloadBar onOpen={() => setPage("downloads")} />

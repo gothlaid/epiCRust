@@ -40,7 +40,7 @@ export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="hl-game-panel game-panel border-l border-line bg-surface text-fg"
+      className="ec-game-panel game-panel border-l border-line bg-surface text-fg"
     >
       <div className="flex h-full flex-col overflow-y-auto">
         <div className="relative shrink-0">

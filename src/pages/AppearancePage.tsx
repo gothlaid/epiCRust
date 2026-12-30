@@ -10,9 +10,9 @@ import { accentColors, backgroundColors } from "../theme/colors";
 import { presets } from "../theme/presets";
 import type { Theme } from "../types";
 
-const CSS_EXAMPLE = `/* Классы: .hl-sidebar, .hl-main, .hl-grid, .hl-card,
-   .hl-game-panel, .hl-section, .hl-download, .hl-downloads, .hl-toast */
-.hl-card:hover {
+const CSS_EXAMPLE = `/* Классы: .ec-sidebar, .ec-main, .ec-grid, .ec-card,
+   .ec-game-panel, .ec-section, .ec-download, .ec-downloads, .ec-toast */
+.ec-card:hover {
   transform: translateY(-4px);
 }`;
 

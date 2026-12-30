@@ -66,7 +66,7 @@ pub async fn export_theme(
         .dialog()
         .file()
         .add_filter("JSON", &["json"])
-        .set_file_name("hearth-theme.json")
+        .set_file_name("epicrust-theme.json")
         .blocking_save_file();
     let Some(target) = to_path(target)? else {
         return Ok(false);

@@ -5,7 +5,7 @@ import type { Backend } from ".";
 // Lets the interface be developed in a normal browser. Validation and storage
 // are simplified; the real implementation is in src-tauri.
 
-const PREFIX = "hearth:";
+const PREFIX = "epicrust:";
 
 function read<T>(key: string, fallback: T): T {
   const value = localStorage.getItem(PREFIX + key);
@@ -78,7 +78,7 @@ export const browserBackend: Backend = {
     const link = document.createElement("a");
     const blob = new Blob([JSON.stringify(theme, null, 2)], { type: "application/json" });
     link.href = URL.createObjectURL(blob);
-    link.download = "hearth-theme.json";
+    link.download = "epicrust-theme.json";
     link.click();
     URL.revokeObjectURL(link.href);
     return true;

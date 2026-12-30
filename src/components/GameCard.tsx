@@ -18,7 +18,7 @@ export function GameCard({
     <button
       type="button"
       onClick={onOpen}
-      className="hl-card panel group flex flex-col overflow-hidden rounded-card border border-line text-left transition-colors hover:border-accent"
+      className="ec-card panel group flex flex-col overflow-hidden rounded-card border border-line text-left transition-colors hover:border-accent"
     >
       <img
         src={game.cover}

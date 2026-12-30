@@ -7,4 +7,6 @@ src-tauri/gen/schemas/
 .vscode/
 .idea/
 src-tauri/binaries/
+src-tauri/licenses/epiCRust-GPL-3.0.txt
+src-tauri/licenses/third-party.txt
 *.tsbuildinfo

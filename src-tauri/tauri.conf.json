@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "epiCRust",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "dev.epicrust.launcher",
   "build": {
     "beforeDevCommand": "npm run fetch:legendary && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run fetch:legendary && npm run build",
+    "beforeBuildCommand": "npm run fetch:legendary && npm run licenses && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -42,6 +42,7 @@
     "active": true,
     "targets": ["nsis", "app", "dmg", "deb", "rpm", "appimage"],
     "publisher": "epiCRust",
+    "license": "GPL-3.0-only",
     "category": "Game",
     "shortDescription": "Launcher for Epic Games",
     "icon": [

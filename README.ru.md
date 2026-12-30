@@ -126,6 +126,10 @@ npm run installer     # собрать установщик
   </tr>
 </table>
 
-Вход, список, установка и запуск игр работают через [legendary](https://github.com/legendary-gl/legendary) (GPL-3.0).
+## Лицензия
+
+Copyright (C) 2026 gothlaid и rahatkenzhebekov. epiCRust – свободная программа под [GNU General Public License v3.0](LICENSE): её можно использовать, менять и распространять, но распространяемые версии должны оставаться открытыми под той же лицензией.
+
+Вход, список, установка и запуск игр работают через [legendary](https://github.com/legendary-gl/legendary) (GPL-3.0). Лицензии остальных библиотек лежат в папке `licenses` установленной программы.
 
 <sub>epiCRust – неофициальный проект, он не связан с Epic Games и не одобрен ею. Epic Games и Epic Games Launcher – товарные знаки Epic Games, Inc.</sub>

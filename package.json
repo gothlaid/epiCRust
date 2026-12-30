@@ -1,7 +1,8 @@
 {
   "name": "epicrust",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +11,8 @@
     "check:colors": "node scripts/check-colors.mjs",
     "tauri": "tauri",
     "installer": "node scripts/installer.mjs",
-    "fetch:legendary": "node scripts/fetch-legendary.mjs"
+    "fetch:legendary": "node scripts/fetch-legendary.mjs",
+    "licenses": "node scripts/licenses.mjs"
   },
   "dependencies": {
     "@fontsource-variable/onest": "^5.0.0",

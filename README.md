@@ -127,6 +127,10 @@ It has been tested on Windows 10. The code is written for Windows 11, macOS and 
   </tr>
 </table>
 
-Sign-in, the game list, installing and running games work through [legendary](https://github.com/legendary-gl/legendary) (GPL-3.0).
+## License
+
+Copyright (C) 2026 gothlaid and rahatkenzhebekov. epiCRust is free software under the [GNU General Public License v3.0](LICENSE): you may use, change and share it, but versions you share must stay open under the same license.
+
+Sign-in, the game list, installing and running games work through [legendary](https://github.com/legendary-gl/legendary) (GPL-3.0). The licenses of the other libraries are in the `licenses` folder of the installed app.
 
 <sub>epiCRust is an unofficial project. It is not affiliated with or endorsed by Epic Games. Epic Games and Epic Games Launcher are trademarks of Epic Games, Inc.</sub>

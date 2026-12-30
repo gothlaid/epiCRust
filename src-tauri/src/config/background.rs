@@ -5,7 +5,10 @@ use std::{
 };
 
 use super::write_atomic;
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    language::tr,
+};
 
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const EXTENSIONS: [&str; 4] = ["png", "jpg", "webp", "gif"];
@@ -32,7 +35,10 @@ pub fn read(path: &Path) -> Result<Vec<u8>> {
 pub fn save(dir: &Path, bytes: &[u8]) -> Result<String> {
     check_size(bytes.len() as u64)?;
     let extension = detect_extension(bytes).ok_or_else(|| {
-        Error::InvalidImage("поддерживаются форматы PNG, JPEG, WebP и GIF".to_owned())
+        Error::InvalidImage(tr!(
+            "поддерживаются форматы PNG, JPEG, WebP и GIF",
+            "only PNG, JPEG, WebP and GIF are supported"
+        ))
     })?;
     let id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -60,7 +66,10 @@ pub fn prune(dir: &Path, keep: Option<&str>) {
 
 fn check_size(bytes: u64) -> Result<()> {
     if bytes > MAX_BYTES {
-        return Err(Error::InvalidImage("файл больше 20 МБ".to_owned()));
+        return Err(Error::InvalidImage(tr!(
+            "файл больше 20 МБ",
+            "the file is larger than 20 MB"
+        )));
     }
     Ok(())
 }

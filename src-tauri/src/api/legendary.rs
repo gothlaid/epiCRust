@@ -25,6 +25,7 @@ use super::{
 };
 use crate::{
     error::{Error, Result},
+    language::tr,
     library::{Dlc, Game, InstallStatus},
 };
 
@@ -95,7 +96,10 @@ impl LegendaryClient {
         }
         match self.record(id) {
             Some(_) => Ok(()),
-            None => Err(Error::Epic("игра не установлена".to_owned())),
+            None => Err(Error::Epic(tr!(
+                "игра не установлена",
+                "the game is not installed"
+            ))),
         }
     }
 
@@ -123,9 +127,10 @@ impl LegendaryClient {
         report: &mut dyn FnMut(InstallStep),
     ) -> Result<InstallOutcome> {
         let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
-            return Err(Error::NotSupported(
-                "Игру нельзя установить в корень диска".to_owned(),
-            ));
+            return Err(Error::NotSupported(tr!(
+                "Игру нельзя установить в корень диска",
+                "A game can’t be installed into the root of a drive"
+            )));
         };
         let mut command = self.command(&["install", id, "--skip-dlcs", "--skip-sdl"]);
         command
@@ -184,8 +189,9 @@ impl LegendaryClient {
                 }
                 Line::WriteFailed(file) => {
                     process.stop();
-                    return Err(Error::Epic(format!(
-                        "не удалось записать файл {file}. Проверьте место на диске и антивирус"
+                    return Err(Error::Epic(tr!(
+                        "не удалось записать файл {file}. Проверьте место на диске и антивирус",
+                        "couldn’t write the file {file}. Check your disk space and antivirus"
                     )));
                 }
                 Line::Refused(reason) => refused = Some(reason),
@@ -207,14 +213,20 @@ impl LegendaryClient {
             )));
         }
         if size_known && !downloaded {
-            return Err(Error::Epic("загрузка прервалась".to_owned()));
+            return Err(Error::Epic(tr!(
+                "загрузка прервалась",
+                "the download was interrupted"
+            )));
         }
         Ok(InstallOutcome::Installed)
     }
 }
 
 fn cannot_start(error: std::io::Error) -> Error {
-    Error::Epic(format!("не удалось запустить legendary ({error})"))
+    Error::Epic(tr!(
+        "не удалось запустить legendary ({error})",
+        "couldn’t start legendary ({error})"
+    ))
 }
 
 fn send_lines(source: impl Read + Send + 'static, sender: Sender<String>) {
@@ -241,12 +253,18 @@ impl EpicClient for LegendaryClient {
 
     fn login(&self, code: &str) -> Result<String> {
         let code = extract_code(code).ok_or_else(|| {
-            Error::Epic("это не похоже на код входа, скопируйте весь текст страницы".to_owned())
+            Error::Epic(tr!(
+                "это не похоже на код входа, скопируйте весь текст страницы",
+                "this doesn’t look like a sign-in code, copy all the text of the page"
+            ))
         })?;
         self.run(&["auth", "--code", &code])?;
         // legendary reports success even when Epic rejects the code.
         self.account().ok_or_else(|| {
-            Error::Epic("код не подошёл или устарел, получите новый и попробуйте ещё раз".into())
+            Error::Epic(tr!(
+                "код не подошёл или устарел, получите новый и попробуйте ещё раз",
+                "the code is wrong or has expired, get a new one and try again"
+            ))
         })
     }
 
@@ -265,7 +283,10 @@ impl EpicClient for LegendaryClient {
 
     fn fetch_library(&self) -> Result<Vec<Game>> {
         if self.account().is_none() {
-            return Err(Error::Epic("сначала войдите в аккаунт".to_owned()));
+            return Err(Error::Epic(tr!(
+                "сначала войдите в аккаунт",
+                "sign in to your account first"
+            )));
         }
         // --third-party adds games that run through EA or Ubisoft launchers.
         let output = self.run(&["list", "--third-party", "--json"])?;
@@ -290,9 +311,12 @@ impl EpicClient for LegendaryClient {
             disk_size: u64,
         }
         let info: Info = serde_json::from_slice(&self.run(&["info", id, "--json"])?)?;
-        let size = info
-            .manifest
-            .ok_or_else(|| Error::Epic("размер игры неизвестен".to_owned()))?;
+        let size = info.manifest.ok_or_else(|| {
+            Error::Epic(tr!(
+                "размер игры неизвестен",
+                "the size of the game is unknown"
+            ))
+        })?;
         Ok(GameSize {
             download_mb: megabytes(size.download_size),
             disk_mb: megabytes(size.disk_size),
@@ -315,9 +339,10 @@ impl EpicClient for LegendaryClient {
         let result = self.run_install(id, folder, stop, report);
         let after = self.record(id);
         match result {
-            Ok(InstallOutcome::Installed) if after.is_none() => Err(Error::Epic(
-                "игра не установилась, попробуйте ещё раз".into(),
-            )),
+            Ok(InstallOutcome::Installed) if after.is_none() => Err(Error::Epic(tr!(
+                "игра не установилась, попробуйте ещё раз",
+                "the game was not installed, try again"
+            ))),
             Err(error) => {
                 // legendary lists a game as installed even if its files are
                 // incomplete. Without the record the next try completes them.
@@ -354,9 +379,10 @@ impl EpicClient for LegendaryClient {
     fn uninstall(&self, id: &str) -> Result<()> {
         self.run(&["-y", "uninstall", id])?;
         match self.record(id) {
-            Some(_) => Err(Error::Epic(
-                "игру не удалось удалить, попробуйте ещё раз".to_owned(),
-            )),
+            Some(_) => Err(Error::Epic(tr!(
+                "игру не удалось удалить, попробуйте ещё раз",
+                "the game couldn’t be uninstalled, try again"
+            ))),
             None => Ok(()),
         }
     }
@@ -380,9 +406,12 @@ impl EpicClient for LegendaryClient {
 
     fn check_saves(&self, id: &str) -> Result<SaveState> {
         self.adopt(id)?;
-        let user = self
-            .user()
-            .ok_or_else(|| Error::Epic("сначала войдите в аккаунт".to_owned()))?;
+        let user = self.user().ok_or_else(|| {
+            Error::Epic(tr!(
+                "сначала войдите в аккаунт",
+                "sign in to your account first"
+            ))
+        })?;
         // With both directions off legendary only compares. The first time it
         // also works out the folder and stores it in its list.
         let (_, log) = self.run_logged(&[
@@ -399,9 +428,10 @@ impl EpicClient for LegendaryClient {
                 folder,
                 cloud,
             }),
-            _ => Err(Error::Epic(
-                "не удалось определить папку сохранений".to_owned(),
-            )),
+            _ => Err(Error::Epic(tr!(
+                "не удалось определить папку сохранений",
+                "couldn’t find the saves folder"
+            ))),
         }
     }
 
@@ -414,9 +444,10 @@ impl EpicClient for LegendaryClient {
         if is_done(&log) {
             Ok(())
         } else {
-            Err(Error::Epic(
-                "сохранения не передались полностью, попробуйте ещё раз".to_owned(),
-            ))
+            Err(Error::Epic(tr!(
+                "сохранения не передались полностью, попробуйте ещё раз",
+                "the saves were not transferred completely, try again"
+            )))
         }
     }
 }
@@ -590,45 +621,47 @@ fn last_error(log: &str) -> String {
     let line = lines
         .clone()
         .find(|line| line.contains("ERROR:") || line.contains("CRITICAL:"))
-        .or_else(|| lines.next())
-        .unwrap_or("legendary завершилась с ошибкой");
+        .or_else(|| lines.next());
+    let Some(line) = line else {
+        return tr!("legendary завершилась с ошибкой", "legendary failed");
+    };
     let message = line
         .split_once("ERROR: ")
         .or_else(|| line.split_once("CRITICAL: "))
         .map_or(line, |(_, message)| message)
         .trim();
-    translate(message).unwrap_or(message).to_owned()
+    translate(message).unwrap_or_else(|| message.to_owned())
 }
 
 /// The errors a user is likely to meet.
-fn translate(message: &str) -> Option<&'static str> {
+fn translate(message: &str) -> Option<String> {
     let known = [
         (
             "Login failed",
-            "вход устарел или нет интернета. Проверьте сеть, затем войдите заново",
+            tr!("вход устарел или нет интернета. Проверьте сеть, затем войдите заново", "your sign-in has expired or there is no internet. Check the network, then sign in again"),
         ),
-        ("No saved credentials", "сначала войдите в аккаунт"),
+        ("No saved credentials", tr!("сначала войдите в аккаунт", "sign in to your account first")),
         (
             "Game is out of date",
-            "вышло обновление, установите его перед запуском",
+            tr!("вышло обновление, установите его перед запуском", "an update is out, install it before playing"),
         ),
-        ("is not installed!", "сначала установите саму игру"),
+        ("is not installed!", tr!("сначала установите саму игру", "install the game first")),
         (
             "Failed to acquire installed data lock",
-            "сейчас устанавливается другая игра, подождите",
+            tr!("сейчас устанавливается другая игра, подождите", "another game is being installed, please wait"),
         ),
-        ("appears to be deleted", "папка с игрой не найдена"),
+        ("appears to be deleted", tr!("папка с игрой не найдена", "the game folder was not found")),
         (
             "No write access",
-            "нет прав на запись в папку для игр, выберите другую в настройках",
+            tr!("нет прав на запись в папку для игр, выберите другую в настройках", "no permission to write to the games folder, choose another one in the settings"),
         ),
-        ("ConnectionError", "нет связи с серверами Epic"),
-        ("Timeout", "серверы Epic не отвечают"),
+        ("ConnectionError", tr!("нет связи с серверами Epic", "no connection to Epic’s servers")),
+        ("Timeout", tr!("серверы Epic не отвечают", "Epic’s servers are not responding")),
     ];
     known
-        .iter()
+        .into_iter()
         .find(|(text, _)| message.contains(text))
-        .map(|(_, translation)| *translation)
+        .map(|(_, translation)| translation)
 }
 
 #[cfg(test)]

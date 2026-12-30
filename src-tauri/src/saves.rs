@@ -19,6 +19,7 @@ use crate::{
     api::{CloudSave, SaveSide},
     config::write_atomic,
     error::{Error, Result},
+    language::tr,
     library::Library,
 };
 
@@ -73,9 +74,10 @@ impl Saves {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let game = self.library.game(id)?;
         if !game.cloud_saves {
-            return Err(Error::NotSupported(
-                "Игра не хранит сохранения в облаке Epic".to_owned(),
-            ));
+            return Err(Error::NotSupported(tr!(
+                "Игра не хранит сохранения в облаке Epic",
+                "This game doesn’t keep its saves in Epic’s cloud"
+            )));
         }
         let client = self.library.client();
         let state = client.check_saves(id)?;
@@ -84,8 +86,7 @@ impl Saves {
             // The folder on disk still belongs to the other account.
             if last.account != state.account {
                 return Err(Error::NotSupported(
-                    "Сохранения на этом компьютере принадлежат другому аккаунту Epic, поэтому не синхронизируются"
-                        .to_owned(),
+                    tr!("Сохранения на этом компьютере принадлежат другому аккаунту Epic, поэтому не синхронизируются", "The saves on this computer belong to another Epic account, so they are not synced"),
                 ));
             }
         }
@@ -226,8 +227,9 @@ fn list_files(folder: &Path) -> Result<Vec<SaveFile>> {
                 let metadata = entry.metadata()?;
                 bytes += metadata.len();
                 if bytes > MAX_BYTES {
-                    return Err(Error::NotSupported(format!(
+                    return Err(Error::NotSupported(tr!(
                         "Папка сохранений слишком большая, синхронизация отключена: {}",
+                        "The saves folder is too large, syncing is off: {}",
                         folder.display()
                     )));
                 }

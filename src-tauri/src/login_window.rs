@@ -11,6 +11,7 @@ use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
+use crate::language::tr;
 use crate::{api::LOGIN_URL, error::Result};
 
 const LABEL: &str = "epic-login";
@@ -42,7 +43,7 @@ pub fn request_code(app: &AppHandle) -> Result<Option<String>> {
     let on_code = sender.clone();
     let url = LOGIN_URL.parse().expect("the sign-in address is valid");
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
-        .title("Вход в Epic Games")
+        .title(tr!("Вход в Epic Games", "Sign in to Epic Games"))
         .inner_size(520.0, 760.0)
         .center()
         // Leaves no cookies behind, so signing out really signs out and

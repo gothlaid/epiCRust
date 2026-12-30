@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { backend } from "./backend";
+import { systemLanguage, texts } from "./i18n";
 import { NotificationsProvider, errorText } from "./state/notifications";
 import { LibraryProvider } from "./state/library";
 import { SettingsProvider } from "./state/settings";
@@ -30,5 +31,9 @@ backend
     ),
   )
   .catch((error) =>
-    root.render(<p className="p-8">Не удалось прочитать настройки: {errorText(error)}</p>),
+    root.render(
+      <p className="p-8">
+        {texts[systemLanguage].settingsUnreadable} {errorText(error)}
+      </p>,
+    ),
   );

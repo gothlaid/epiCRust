@@ -1,26 +1,19 @@
 import { Play, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { backend } from "../backend";
-import { formatSize, formatTime } from "../format";
 import { activeDownload, useLibrary } from "../state/library";
 import { errorText } from "../state/notifications";
-import { useSettings } from "../state/settings";
+import { useSettings, useText } from "../state/settings";
 import type { Game, SaveSide, SyncResult } from "../types";
 import { Button } from "./ui";
 
 type Busy = "syncing" | "launching" | "removing";
 type Conflict = Extract<SyncResult, { kind: "conflict" }>;
 
-const syncMessages: Record<Exclude<SyncResult["kind"], "conflict">, string> = {
-  empty: "Сохранений пока нет ни здесь, ни в облаке.",
-  same: "Сохранения уже одинаковые.",
-  downloaded: "Сохранения загружены из облака.",
-  uploaded: "Сохранения отправлены в облако.",
-};
-
 export function InstalledGame({ game }: { game: Game }) {
   const { install, uninstall, refresh, playing, downloads } = useLibrary();
   const { preferences } = useSettings();
+  const t = useText();
   const [busy, setBusy] = useState<Busy | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -58,10 +51,10 @@ export function InstalledGame({ game }: { game: Game }) {
       } else if (play) {
         await launch();
       } else {
-        setMessage(syncMessages[result.kind]);
+        setMessage(t.synced[result.kind]);
       }
     } catch (error) {
-      setMessage(`Сохранения не синхронизированы. ${errorText(error)}`);
+      setMessage(`${t.syncFailed} ${errorText(error)}`);
       setCanSkipSync(play);
     }
     setBusy(null);
@@ -78,17 +71,17 @@ export function InstalledGame({ game }: { game: Game }) {
     return (
       <div className="flex flex-col gap-3 text-sm">
         <p>
-          Удалить игру{game.sizeMb !== null && ` и освободить ${formatSize(game.sizeMb)}`}?{" "}
-          {game.dlcs.some((dlc) => dlc.status === "installed") &&
-            "Дополнения удалятся вместе с ней. "}
-          Сохранения внутри папки игры могут пропасть.
+          {t.confirmRemoveGame(
+            game.sizeMb === null ? null : t.size(game.sizeMb),
+            game.dlcs.some((dlc) => dlc.status === "installed"),
+          )}
         </p>
         <div className="flex gap-2">
           <Button autoFocus disabled={busy !== null} onClick={() => setConfirming(false)}>
-            Оставить
+            {t.keep}
           </Button>
           <Button disabled={busy !== null} onClick={remove}>
-            {busy === "removing" ? "Удаляем…" : "Удалить"}
+            {busy === "removing" ? t.removing : t.remove}
           </Button>
         </div>
       </div>
@@ -99,31 +92,29 @@ export function InstalledGame({ game }: { game: Game }) {
     return (
       <div role="group" aria-labelledby="conflict-title" className="flex flex-col gap-3 text-sm">
         <p id="conflict-title" className="font-semibold">
-          Какие сохранения оставить?
+          {t.whichSaves}
         </p>
-        <p className="text-muted">
-          Они отличаются здесь и в облаке. Перед загрузкой из облака лаунчер сделает копию здешних.
-        </p>
+        <p className="text-muted">{t.whichSavesHint}</p>
         <Button autoFocus onClick={() => sync(conflict.play, "local")}>
-          С этого компьютера, {formatTime(conflict.localTime)}
+          {t.localSaves(t.time(conflict.localTime))}
         </Button>
         <Button onClick={() => sync(conflict.play, "cloud")}>
-          Из облака, {formatTime(conflict.cloudTime)}
+          {t.cloudSaves(t.time(conflict.cloudTime))}
         </Button>
-        <Button onClick={() => setConflict(null)}>Решить позже</Button>
+        <Button onClick={() => setConflict(null)}>{t.decideLater}</Button>
       </div>
     );
   }
 
   const playLabel = running
-    ? "Игра запущена"
+    ? t.running
     : installingDlc
-      ? "Ставится дополнение"
+      ? t.installingDlc
       : busy === "syncing"
-        ? "Проверяем сохранения…"
+        ? t.checkingSaves
         : busy === "launching"
-          ? "Запускаем…"
-          : "Играть";
+          ? t.launching
+          : t.play;
 
   return (
     <div className="flex flex-col gap-3">
@@ -137,7 +128,7 @@ export function InstalledGame({ game }: { game: Game }) {
             onClick={() => install(game.id)}
           >
             <RefreshCw size={16} aria-hidden />
-            Обновить
+            {t.update}
           </Button>
         ) : (
           <Button
@@ -152,7 +143,7 @@ export function InstalledGame({ game }: { game: Game }) {
         )}
         {!game.external && (
           <Button disabled={running || busy !== null} onClick={() => setConfirming(true)}>
-            Удалить
+            {t.remove}
           </Button>
         )}
       </div>
@@ -161,26 +152,20 @@ export function InstalledGame({ game }: { game: Game }) {
           {message}
         </p>
       )}
-      {canSkipSync && !running && <Button onClick={launch}>Играть без синхронизации</Button>}
+      {canSkipSync && !running && <Button onClick={launch}>{t.playWithoutSync}</Button>}
       {game.cloudSaves && (
         <div className="flex items-center justify-between gap-3 text-sm text-muted">
-          {preferences.syncSaves
-            ? "Сохранения синхронизируются до и после игры."
-            : "Синхронизация сохранений выключена."}
+          {preferences.syncSaves ? t.syncOn : t.syncOff}
           <Button
             className="shrink-0"
             disabled={running || busy !== null}
             onClick={() => sync(false)}
           >
-            Проверить
+            {t.checkSaves}
           </Button>
         </div>
       )}
-      {game.external && (
-        <p className="text-sm text-muted">
-          Установлена через Epic Games Launcher: обновлять и удалять её нужно там.
-        </p>
-      )}
+      {game.external && <p className="text-sm text-muted">{t.managedByEpic}</p>}
     </div>
   );
 }

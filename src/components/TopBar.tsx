@@ -4,7 +4,7 @@ import { Minus, Square, X } from "lucide-react";
 import { createContext, use, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isMac } from "../platform";
-import { useSettings } from "../state/settings";
+import { useSettings, useText } from "../state/settings";
 import { Avatar } from "./Avatar";
 
 // macOS draws its own buttons.
@@ -38,6 +38,7 @@ export function TopBar({
   onOpenProfile(): void;
 }) {
   const { profile } = useSettings();
+  const t = useText();
 
   return (
     <header
@@ -49,7 +50,7 @@ export function TopBar({
       <button
         type="button"
         onClick={onOpenProfile}
-        aria-label={`Профиль: ${profile.name}`}
+        aria-label={t.profileOf(profile.name)}
         className="ec-profile glass relative flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5 text-sm font-medium"
       >
         <Avatar profile={profile} className="size-8 text-sm" />
@@ -62,10 +63,11 @@ export function TopBar({
 
 function WindowControls() {
   const window = getCurrentWindow();
+  const t = useText();
   const controls = [
-    { label: "Свернуть", Icon: Minus, run: () => window.minimize() },
-    { label: "Развернуть", Icon: Square, run: () => window.toggleMaximize() },
-    { label: "Закрыть окно", Icon: X, run: () => window.close() },
+    { label: t.minimize, Icon: Minus, run: () => window.minimize() },
+    { label: t.maximize, Icon: Square, run: () => window.toggleMaximize() },
+    { label: t.closeWindow, Icon: X, run: () => window.close() },
   ];
 
   return (

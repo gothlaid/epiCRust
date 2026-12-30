@@ -15,6 +15,7 @@ use crate::{
     config::{Preferences, Profile, Settings, Theme},
     downloads::Download,
     error::{Error, Result},
+    language::Language,
     library::Game,
     login_window,
     saves::SyncResult,
@@ -169,7 +170,15 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<Settings> {
 }
 
 #[tauri::command]
-pub fn save_preferences(state: State<'_, AppState>, preferences: Preferences) -> Result<()> {
+pub fn save_preferences(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    preferences: Preferences,
+) -> Result<()> {
+    if preferences.language != Language::current() {
+        preferences.language.make_current();
+        store::open(&app, &StorePage::Home)?;
+    }
     state.config.save_preferences(&preferences)
 }
 

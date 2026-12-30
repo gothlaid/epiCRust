@@ -1,7 +1,10 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    language::tr,
+};
 
 const MAX_NAME_CHARS: usize = 32;
 const MAX_AVATAR_BYTES: usize = 1024 * 1024;
@@ -18,7 +21,7 @@ pub struct Profile {
 impl Default for Profile {
     fn default() -> Self {
         Self {
-            name: "Игрок".to_owned(),
+            name: tr!("Игрок", "Player"),
             avatar: None,
         }
     }
@@ -28,8 +31,9 @@ impl Profile {
     pub fn validate(&self) -> Result<()> {
         let length = self.name.trim().chars().count();
         if length == 0 || length > MAX_NAME_CHARS {
-            return Err(Error::InvalidProfile(format!(
-                "имя должно содержать от 1 до {MAX_NAME_CHARS} символов"
+            return Err(Error::InvalidProfile(tr!(
+                "имя должно содержать от 1 до {MAX_NAME_CHARS} символов",
+                "the name must be 1 to {MAX_NAME_CHARS} characters long"
             )));
         }
         let Some(avatar) = &self.avatar else {
@@ -39,9 +43,17 @@ impl Profile {
             .strip_prefix(AVATAR_PREFIX)
             .and_then(|data| BASE64.decode(data).ok())
             .filter(|bytes| bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
-            .ok_or_else(|| Error::InvalidImage("аватарка должна быть в формате PNG".to_owned()))?;
+            .ok_or_else(|| {
+                Error::InvalidImage(tr!(
+                    "аватарка должна быть в формате PNG",
+                    "the avatar must be a PNG picture"
+                ))
+            })?;
         if bytes.len() > MAX_AVATAR_BYTES {
-            return Err(Error::InvalidImage("аватарка больше 1 МБ".to_owned()));
+            return Err(Error::InvalidImage(tr!(
+                "аватарка больше 1 МБ",
+                "the avatar is larger than 1 MB"
+            )));
         }
         Ok(())
     }

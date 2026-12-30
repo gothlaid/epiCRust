@@ -1,16 +1,19 @@
 import { ImagePlus, Trash2 } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { errorText } from "../state/notifications";
-import { useSettings } from "../state/settings";
+import { useSettings, useText } from "../state/settings";
 import { Avatar } from "./Avatar";
 import { AvatarEditor } from "./AvatarEditor";
 import { EpicAccount } from "./EpicAccount";
 import { Modal } from "./Modal";
-import { Button } from "./ui";
+import { typeLatin } from "./latinKeys";
+import { Button, Switch } from "./ui";
 
 export function ProfileDialog({ onClose }: { onClose(): void }) {
   const { profile, saveProfile } = useSettings();
+  const t = useText();
   const [name, setName] = useState(profile.name);
+  const [latin, setLatin] = useState(false);
   const [avatar, setAvatar] = useState(profile.avatar);
   const [image, setImage] = useState<ImageBitmap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function ProfileDialog({ onClose }: { onClose(): void }) {
       setImage(await createImageBitmap(file));
       setError(null);
     } catch {
-      setError("Не удалось открыть картинку. Попробуйте PNG, JPEG или WebP.");
+      setError(t.badImage);
     }
   };
 
@@ -40,7 +43,7 @@ export function ProfileDialog({ onClose }: { onClose(): void }) {
     <Modal labelledBy="profile-title" className="ec-profile-dialog" onClose={onClose}>
       <div className="flex flex-col gap-6 p-6">
         <h2 id="profile-title" className="text-xl font-bold">
-          {image ? "Аватарка" : "Профиль"}
+          {image ? t.avatar : t.profile}
         </h2>
         {image ? (
           <AvatarEditor
@@ -58,12 +61,12 @@ export function ProfileDialog({ onClose }: { onClose(): void }) {
               <div className="flex flex-col items-start gap-2">
                 <Button onClick={() => fileInput.current?.click()}>
                   <ImagePlus size={16} aria-hidden />
-                  {avatar ? "Заменить" : "Выбрать картинку"}
+                  {avatar ? t.replaceImage : t.chooseImage}
                 </Button>
                 {avatar && (
                   <Button onClick={() => setAvatar(null)}>
                     <Trash2 size={16} aria-hidden />
-                    Убрать
+                    {t.clear}
                   </Button>
                 )}
               </div>
@@ -80,19 +83,21 @@ export function ProfileDialog({ onClose }: { onClose(): void }) {
               />
             </div>
             <label className="text-sm">
-              Имя
+              {t.name}
               <input
                 type="text"
                 value={name}
                 maxLength={32}
                 required
+                onKeyDown={latin ? typeLatin : undefined}
                 onChange={(event) => setName(event.target.value)}
                 className="field mt-1.5 block w-full px-4 py-2.5"
               />
             </label>
-            <p className="text-sm text-muted">Профиль хранится только на этом компьютере.</p>
+            <Switch label={t.latinKeys} checked={latin} onChange={setLatin} />
+            <p className="text-sm text-muted">{t.profileIsLocal}</p>
             <Button type="submit" variant="primary" disabled={!name.trim()}>
-              Сохранить
+              {t.save}
             </Button>
           </form>
         )}

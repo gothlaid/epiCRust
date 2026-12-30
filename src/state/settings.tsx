@@ -4,10 +4,12 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { backend } from "../backend";
+import { texts } from "../i18n";
 import { applyCustomCss, applyTheme } from "../theme/apply";
 import { defaultTheme, refreshPreset } from "../theme/presets";
 import type { Preferences, Profile, Settings, Theme } from "../types";
@@ -31,6 +33,9 @@ export function useSettings() {
   return value;
 }
 
+/** The texts of the interface in the language of the user. */
+export const useText = () => texts[useSettings().preferences.language];
+
 export function SettingsProvider({
   initial,
   children,
@@ -47,8 +52,16 @@ export function SettingsProvider({
   const [customCss, setCustomCss] = useState(initial.customCss);
   const { backgroundsDir, defaultGamesDir } = initial;
 
+  const { language } = preferences;
+  const latestLanguage = useRef(language);
+  useLayoutEffect(() => {
+    latestLanguage.current = language;
+    document.documentElement.lang = language;
+  }, [language]);
+
   const savers = useMemo(() => {
-    const onError = (error: unknown) => notify(`Не удалось сохранить: ${errorText(error)}`);
+    const onError = (error: unknown) =>
+      notify(`${texts[latestLanguage.current].notSaved} ${errorText(error)}`);
     return {
       theme: createSaver(backend.saveTheme, onError),
       preferences: createSaver(backend.savePreferences, onError),
@@ -130,11 +143,11 @@ export function SettingsProvider({
       event.preventDefault();
       const enabled = !value.preferences.customCssEnabled;
       value.setPreferences({ customCssEnabled: enabled });
-      notify(enabled ? "Свой CSS включён" : "Свой CSS отключён");
+      notify(enabled ? texts[language].customCssOn : texts[language].customCssOff);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [value, notify]);
+  }, [value, notify, language]);
 
   return <SettingsContext value={value}>{children}</SettingsContext>;
 }

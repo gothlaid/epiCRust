@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::background;
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    language::tr,
+};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -56,16 +59,22 @@ impl Theme {
     /// Themes are shared between users, so nothing in them is trusted: the
     /// values end up in a style sheet and in file paths.
     pub fn validate(&self) -> Result<()> {
-        let fail = |message: &str| Err(Error::InvalidTheme(message.to_owned()));
+        let fail = |message: String| Err(Error::InvalidTheme(message));
 
         if self.schema_version != SCHEMA_VERSION {
-            return fail("неподдерживаемая версия формата");
+            return fail(tr!(
+                "неподдерживаемая версия формата",
+                "unsupported format version"
+            ));
         }
         if self.name.trim().is_empty() || self.name.chars().count() > 60 {
-            return fail("название должно содержать от 1 до 60 символов");
+            return fail(tr!(
+                "название должно содержать от 1 до 60 символов",
+                "the name must be 1 to 60 characters long"
+            ));
         }
         if self.id.is_empty() || self.id.len() > 60 {
-            return fail("неверный идентификатор");
+            return fail(tr!("неверный идентификатор", "invalid identifier"));
         }
 
         let c = &self.colors;
@@ -80,29 +89,43 @@ impl Theme {
             &c.border_color,
         ];
         if !colors.into_iter().chain(&self.gradient).all(|c| is_hex(c)) {
-            return fail("цвета должны быть в формате #rrggbb");
+            return fail(tr!(
+                "цвета должны быть в формате #rrggbb",
+                "colors must look like #rrggbb"
+            ));
         }
         if self.gradient.len() == 1 || self.gradient.len() > 5 {
-            return fail("в градиенте должно быть от 2 до 5 цветов");
+            return fail(tr!(
+                "в градиенте должно быть от 2 до 5 цветов",
+                "a gradient must have 2 to 5 colors"
+            ));
         }
 
         if !(0.0..=1.0).contains(&self.card_opacity) {
-            return fail("прозрачность карточек вне диапазона 0–1");
+            return fail(tr!(
+                "прозрачность карточек вне диапазона 0–1",
+                "card opacity is outside 0–1"
+            ));
         }
         if !(0.0..=60.0).contains(&self.bg_blur) {
-            return fail("размытие вне диапазона 0–60");
+            return fail(tr!("размытие вне диапазона 0–60", "blur is outside 0–60"));
         }
         if !(0.0..=32.0).contains(&self.radius) {
-            return fail("скругление вне диапазона 0–32");
+            return fail(tr!(
+                "скругление вне диапазона 0–32",
+                "corner radius is outside 0–32"
+            ));
         }
 
         match &self.background {
-            Background::Url { url } if !url.starts_with("https://") => {
-                fail("адрес фона должен начинаться с https://")
-            }
-            Background::File { file } if !background::is_valid_name(file) => {
-                fail("неверное имя файла фона")
-            }
+            Background::Url { url } if !url.starts_with("https://") => fail(tr!(
+                "адрес фона должен начинаться с https://",
+                "the background address must start with https://"
+            )),
+            Background::File { file } if !background::is_valid_name(file) => fail(tr!(
+                "неверное имя файла фона",
+                "invalid background file name"
+            )),
             _ => Ok(()),
         }
     }

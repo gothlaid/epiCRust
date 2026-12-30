@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { useText } from "../state/settings";
 
 export function Modal({
   side = false,
@@ -16,6 +17,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const t = useText();
 
   useEffect(() => {
     const element = dialog.current;
@@ -41,7 +43,7 @@ export function Modal({
       <div className="h-full overflow-y-auto">{children}</div>
       <button
         type="button"
-        aria-label="Закрыть"
+        aria-label={t.close}
         onClick={onClose}
         className="glass absolute top-3 right-3 rounded-full p-2.5"
       >

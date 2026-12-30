@@ -1,27 +1,29 @@
 use serde::{Serialize, Serializer};
 
+use crate::language::tr;
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Messages are shown to the user as is, so they are in the UI language.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("Ошибка чтения или записи файла: {0}")]
+    #[error("{what}: {0}", what = tr!("Ошибка чтения или записи файла", "Couldn’t read or write a file"))]
     Io(#[from] std::io::Error),
-    #[error("Не удалось разобрать JSON: {0}")]
+    #[error("{what}: {0}", what = tr!("Не удалось разобрать JSON", "Couldn’t read the JSON"))]
     Json(#[from] serde_json::Error),
-    #[error("Некорректная тема: {0}")]
+    #[error("{what}: {0}", what = tr!("Некорректная тема", "Invalid theme"))]
     InvalidTheme(String),
-    #[error("Некорректное изображение: {0}")]
+    #[error("{what}: {0}", what = tr!("Некорректное изображение", "Invalid picture"))]
     InvalidImage(String),
-    #[error("Некорректный профиль: {0}")]
+    #[error("{what}: {0}", what = tr!("Некорректный профиль", "Invalid profile"))]
     InvalidProfile(String),
-    #[error("Не удалось изменить окно: {0}")]
+    #[error("{what}: {0}", what = tr!("Не удалось изменить окно", "Couldn’t change the window"))]
     Window(#[from] tauri::Error),
     #[error("Epic Games: {0}")]
     Epic(String),
-    #[error("Не удалось открыть браузер: {0}")]
+    #[error("{what}: {0}", what = tr!("Не удалось открыть браузер", "Couldn’t open the browser"))]
     Browser(#[from] tauri_plugin_opener::Error),
-    #[error("Игра не найдена: {0}")]
+    #[error("{what}: {0}", what = tr!("Игра не найдена", "Game not found"))]
     GameNotFound(String),
     #[error("{0}")]
     NotSupported(String),

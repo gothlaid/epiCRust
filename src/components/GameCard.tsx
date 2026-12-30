@@ -1,7 +1,6 @@
 import { memo } from "react";
-import { formatPercent, formatPlaytime } from "../format";
+import { useText } from "../state/settings";
 import type { Download, Game } from "../types";
-import { stageLabels } from "./downloadStage";
 import { Cover } from "./Cover";
 import { ProgressBar } from "./ui";
 
@@ -16,6 +15,7 @@ export const GameCard = memo(function GameCard({
   onOpen(id: string): void;
 }) {
   const installed = game.status === "installed";
+  const t = useText();
 
   return (
     <button
@@ -38,16 +38,16 @@ export const GameCard = memo(function GameCard({
         </span>
         <span className="mt-1 text-xs text-muted">
           {download
-            ? `${stageLabels[download.stage]}, ${formatPercent(download.progress)}`
+            ? `${t.stages[download.stage]}, ${t.percent(download.progress)}`
             : installed
               ? game.updateAvailable
-                ? "Есть обновление"
+                ? t.updateAvailable
                 : game.playtimeMinutes === null
-                  ? "Установлена"
-                  : formatPlaytime(game.playtimeMinutes)
-              : "Не установлена"}
+                  ? t.gameInstalled
+                  : t.playtime(game.playtimeMinutes)
+              : t.gameNotInstalled}
         </span>
-        {download && <ProgressBar value={download.progress} label={`Загрузка ${game.title}`} />}
+        {download && <ProgressBar value={download.progress} label={t.downloadOf(game.title)} />}
       </span>
     </button>
   );

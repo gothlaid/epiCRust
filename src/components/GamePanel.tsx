@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { formatPlaytime, formatSize } from "../format";
+import { useText } from "../state/settings";
 import type { Game } from "../types";
 import { Cover } from "./Cover";
 import { DlcList } from "./DlcList";
@@ -7,14 +7,15 @@ import { GameActions } from "./GameActions";
 import { Modal } from "./Modal";
 
 export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
+  const t = useText();
   const details: [string, string][] = [];
-  if (game.genres.length > 0) details.push(["Жанры", game.genres.join(", ")]);
-  if (game.sizeMb !== null) details.push(["Размер", formatSize(game.sizeMb)]);
+  if (game.genres.length > 0) details.push([t.genres, game.genres.join(", ")]);
+  if (game.sizeMb !== null) details.push([t.sizeLabel, t.size(game.sizeMb)]);
   if (game.playtimeMinutes !== null) {
-    details.push(["Время в игре", formatPlaytime(game.playtimeMinutes)]);
+    details.push([t.playtimeLabel, t.playtime(game.playtimeMinutes)]);
   }
 
-  if (game.installPath) details.push(["Папка", game.installPath]);
+  if (game.installPath) details.push([t.folder, game.installPath]);
 
   return (
     <Modal side labelledBy="game-title" className="ec-game-panel" onClose={onClose}>

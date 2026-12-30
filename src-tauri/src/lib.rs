@@ -3,6 +3,7 @@ mod commands;
 mod config;
 mod downloads;
 mod error;
+mod language;
 mod library;
 mod login_window;
 mod saves;
@@ -35,6 +36,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let config = ConfigStore::open(app.path().app_config_dir()?)?;
+            // Damaged settings are reported once the window is open.
+            if let Ok(preferences) = config.preferences() {
+                preferences.language.make_current();
+            }
             let data_dir = app.path().app_data_dir()?;
             let library = Arc::new(Library::new(
                 Arc::new(LegendaryClient::new(data_dir.join("legendary"))?),

@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { formatPercent, formatSize } from "../format";
+import type { Messages } from "../i18n/ru";
 import { useLibrary } from "../state/library";
+import { useText } from "../state/settings";
 import type { Dlc, Download, Game } from "../types";
 import { DownloadButtons } from "./DownloadButtons";
-import { stageLabels } from "./downloadStage";
 import { Button, ProgressBar } from "./ui";
 
 /** Add-ons the user owns. They can be changed once the game is installed. */
 export function DlcList({ game }: { game: Game }) {
   const { downloads, playing, install } = useLibrary();
+  const t = useText();
   const canChange = game.status === "installed" && !game.external && !game.store;
   const download = (id: string) => downloads.find((item) => item.gameId === id);
   const available = game.dlcs.filter(
@@ -22,23 +23,19 @@ export function DlcList({ game }: { game: Game }) {
     >
       <div className="flex min-h-9 items-center justify-between gap-3">
         <h3 id="dlc-title" className="font-semibold">
-          Дополнения
+          {t.dlc}
         </h3>
         {canChange && available.length > 1 && (
           <Button
             disabled={playing.includes(game.id)}
             onClick={() => available.forEach((dlc) => install(dlc.id))}
           >
-            Установить все
+            {t.installAll}
           </Button>
         )}
       </div>
       {!canChange && !game.store && (
-        <p className="text-sm text-muted">
-          {game.external
-            ? "Игру установил Epic Games Launcher: дополнения ставьте и удаляйте там."
-            : "Их можно будет поставить после установки игры."}
-        </p>
+        <p className="text-sm text-muted">{game.external ? t.dlcManagedByEpic : t.dlcNeedsGame}</p>
       )}
       <ul className="flex flex-col gap-4">
         {game.dlcs.map((dlc) => (
@@ -55,11 +52,11 @@ export function DlcList({ game }: { game: Game }) {
   );
 }
 
-function describe(dlc: Dlc) {
-  if (!dlc.installable) return "Отдельно устанавливать не нужно";
-  if (dlc.updateAvailable) return "Есть обновление";
-  if (dlc.status === "not_installed") return "Не установлено";
-  return dlc.sizeMb ? `Установлено, ${formatSize(dlc.sizeMb)}` : "Установлено";
+function describe(dlc: Dlc, t: Messages) {
+  if (!dlc.installable) return t.dlcIncluded;
+  if (dlc.updateAvailable) return t.updateAvailable;
+  if (dlc.status === "not_installed") return t.notInstalled;
+  return dlc.sizeMb ? `${t.installed}, ${t.size(dlc.sizeMb)}` : t.installed;
 }
 
 function DlcRow({
@@ -74,6 +71,7 @@ function DlcRow({
   running: boolean;
 }) {
   const { install, uninstall } = useLibrary();
+  const t = useText();
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const installed = dlc.status === "installed";
@@ -92,19 +90,19 @@ function DlcRow({
           <p className="font-medium">{dlc.title}</p>
           <p className="mt-0.5 text-muted tabular-nums">
             {download
-              ? `${stageLabels[download.stage]}, ${formatPercent(download.progress)}`
-              : describe(dlc)}
+              ? `${t.stages[download.stage]}, ${t.percent(download.progress)}`
+              : describe(dlc, t)}
           </p>
         </div>
         {download ? (
           <DownloadButtons download={download} title={dlc.title} />
         ) : confirming ? (
-          <div role="group" aria-label={`Удаление ${dlc.title}`} className="flex gap-2">
+          <div role="group" aria-label={t.removalOf(dlc.title)} className="flex gap-2">
             <Button autoFocus disabled={removing} onClick={() => setConfirming(false)}>
-              Оставить
+              {t.keep}
             </Button>
             <Button disabled={removing} onClick={remove}>
-              {removing ? "Удаляем…" : "Удалить"}
+              {removing ? t.removing : t.remove}
             </Button>
           </div>
         ) : (
@@ -113,27 +111,27 @@ function DlcRow({
             <div className="flex gap-2">
               {(!installed || dlc.updateAvailable) && (
                 <Button
-                  aria-label={`${installed ? "Обновить" : "Установить"} ${dlc.title}`}
+                  aria-label={(installed ? t.updateNamed : t.installNamed)(dlc.title)}
                   disabled={running}
                   onClick={() => install(dlc.id)}
                 >
-                  {installed ? "Обновить" : "Установить"}
+                  {installed ? t.update : t.install}
                 </Button>
               )}
               {installed && (
                 <Button
-                  aria-label={`Удалить ${dlc.title}`}
+                  aria-label={t.removeNamed(dlc.title)}
                   disabled={running}
                   onClick={() => setConfirming(true)}
                 >
-                  Удалить
+                  {t.remove}
                 </Button>
               )}
             </div>
           )
         )}
       </div>
-      {download && <ProgressBar value={download.progress} label={`Загрузка ${dlc.title}`} />}
+      {download && <ProgressBar value={download.progress} label={t.downloadOf(dlc.title)} />}
       {download?.error && (
         <p role="alert" className="select-text">
           {download.error}

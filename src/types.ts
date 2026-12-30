@@ -123,7 +123,10 @@ export interface Theme {
 export type LibraryFilter = "all" | "installed";
 export type LibrarySort = "title" | "playtime";
 
+export type Language = "ru" | "en";
+
 export interface Preferences {
+  language: Language;
   defaultFilter: LibraryFilter;
   defaultSort: LibrarySort;
   reduceMotion: boolean;

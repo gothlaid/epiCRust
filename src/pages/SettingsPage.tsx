@@ -1,11 +1,12 @@
 import { backend } from "../backend";
 import { Button, PageTitle, Section, Select, Slider, Switch } from "../components/ui";
 import { errorText, useNotify } from "../state/notifications";
-import { useSettings } from "../state/settings";
-import { filterLabels, sortLabels } from "./LibraryPage";
+import { languageNames } from "../i18n";
+import { useSettings, useText } from "../state/settings";
 
 export function SettingsPage() {
   const { preferences, setPreferences, defaultGamesDir } = useSettings();
+  const t = useText();
   const notify = useNotify();
 
   const pickGamesDir = async () => {
@@ -19,20 +20,25 @@ export function SettingsPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-5">
-      <PageTitle>Настройки</PageTitle>
-      <Section
-        title="Прозрачное окно"
-        hint="Сквозь весь лаунчер виден рабочий стол, размытый как матовое стекло. Чем плотнее стекло, тем легче читать текст. Фоновая картинка темы в этом режиме скрыта."
-      >
+      <PageTitle>{t.pages.settings}</PageTitle>
+      <Section title={t.language} hint={t.languageHint}>
+        <Select
+          label={t.interfaceLanguage}
+          value={preferences.language}
+          options={languageNames}
+          onChange={(language) => setPreferences({ language })}
+        />
+      </Section>
+      <Section title={t.glassWindow} hint={t.glassWindowHint}>
         <div className="flex flex-col gap-5">
           <Switch
-            label="Сделать весь лаунчер прозрачным"
+            label={t.glassWindowOn}
             checked={preferences.glassWindow}
             onChange={(glassWindow) => setPreferences({ glassWindow })}
           />
           {preferences.glassWindow && (
             <Slider
-              label="Плотность стекла"
+              label={t.glassTint}
               min={30}
               max={90}
               value={preferences.glassTint}
@@ -42,49 +48,43 @@ export function SettingsPage() {
           )}
         </div>
       </Section>
-      <Section
-        title="Папка для игр"
-        hint="Сюда ставятся новые игры. Уже установленные остаются на месте."
-      >
+      <Section title={t.gamesFolder} hint={t.gamesFolderHint}>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="min-w-0 flex-1 break-all select-text">
             {preferences.gamesDir ?? defaultGamesDir}
           </span>
           {preferences.gamesDir && (
-            <Button onClick={() => setPreferences({ gamesDir: null })}>Вернуть обычную</Button>
+            <Button onClick={() => setPreferences({ gamesDir: null })}>{t.defaultFolder}</Button>
           )}
-          <Button onClick={pickGamesDir}>Выбрать</Button>
+          <Button onClick={pickGamesDir}>{t.choose}</Button>
         </div>
       </Section>
-      <Section
-        title="Облачные сохранения"
-        hint="Работает в играх, которые хранят сохранения в облаке Epic. Не закрывайте лаунчер раньше игры, иначе новые сохранения отправятся только при следующем запуске."
-      >
+      <Section title={t.cloudSavesTitle} hint={t.cloudSavesHint}>
         <Switch
-          label="Синхронизировать до и после игры"
+          label={t.cloudSavesOn}
           checked={preferences.syncSaves}
           onChange={(syncSaves) => setPreferences({ syncSaves })}
         />
       </Section>
-      <Section title="Библиотека" hint="Что показывать при открытии раздела.">
+      <Section title={t.pages.library} hint={t.libraryHint}>
         <div className="flex flex-wrap gap-5">
           <Select
-            label="Игры"
+            label={t.games}
             value={preferences.defaultFilter}
-            options={filterLabels}
+            options={t.filters}
             onChange={(defaultFilter) => setPreferences({ defaultFilter })}
           />
           <Select
-            label="Сортировка"
+            label={t.sorting}
             value={preferences.defaultSort}
-            options={sortLabels}
+            options={t.sorts}
             onChange={(defaultSort) => setPreferences({ defaultSort })}
           />
         </div>
       </Section>
-      <Section title="Анимация">
+      <Section title={t.animation}>
         <Switch
-          label="Отключить анимацию интерфейса"
+          label={t.reduceMotion}
           checked={preferences.reduceMotion}
           onChange={(reduceMotion) => setPreferences({ reduceMotion })}
         />

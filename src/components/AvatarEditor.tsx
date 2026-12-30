@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useText } from "../state/settings";
 import { Button, Slider } from "./ui";
 
 const SIZE = 256;
@@ -22,6 +23,7 @@ export function AvatarEditor({
   onDone(dataUrl: string): void;
   onCancel(): void;
 }) {
+  const t = useText();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(100);
   // Distance of the picture's centre from the centre of the canvas.
@@ -56,7 +58,7 @@ export function AvatarEditor({
         height={SIZE}
         tabIndex={0}
         role="img"
-        aria-label="Кадр аватарки. Двигайте стрелками или мышью."
+        aria-label={t.avatarFrame}
         className="size-56 cursor-grab touch-none rounded-full active:cursor-grabbing"
         onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
         onPointerMove={(event) => {
@@ -72,18 +74,18 @@ export function AvatarEditor({
         }}
       />
       <div className="w-full">
-        <Slider label="Масштаб" min={100} max={MAX_ZOOM} value={zoom} unit="%" onChange={setZoom} />
+        <Slider label={t.zoom} min={100} max={MAX_ZOOM} value={zoom} unit="%" onChange={setZoom} />
       </div>
       <div className="flex w-full gap-2">
         <Button className="flex-1" onClick={onCancel}>
-          Назад
+          {t.back}
         </Button>
         <Button
           variant="primary"
           className="flex-1"
           onClick={() => canvas.current && onDone(canvas.current.toDataURL("image/png"))}
         >
-          Готово
+          {t.done}
         </Button>
       </div>
     </div>

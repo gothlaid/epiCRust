@@ -5,18 +5,10 @@ import { GamePanel } from "../components/GamePanel";
 import { TopBarSearch } from "../components/TopBar";
 import { Button, PageTitle, Select } from "../components/ui";
 import { useLibrary } from "../state/library";
-import { useSettings } from "../state/settings";
+import { useSettings, useText } from "../state/settings";
 import type { Game, LibraryFilter, LibrarySort } from "../types";
 
-export const filterLabels: Record<LibraryFilter, string> = {
-  all: "Все",
-  installed: "Установленные",
-};
-
-export const sortLabels: Record<LibrarySort, string> = {
-  title: "По названию",
-  playtime: "По времени в игре",
-};
+const filters: LibraryFilter[] = ["all", "installed"];
 
 const compare: Record<LibrarySort, (a: Game, b: Game) => number> = {
   title: (a, b) => a.title.localeCompare(b.title),
@@ -26,6 +18,7 @@ const compare: Record<LibrarySort, (a: Game, b: Game) => number> = {
 export function LibraryPage() {
   const { games, refreshing, refresh, downloads } = useLibrary();
   const { preferences } = useSettings();
+  const t = useText();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(preferences.defaultFilter);
   const [sort, setSort] = useState(preferences.defaultSort);
@@ -47,21 +40,21 @@ export function LibraryPage() {
   return (
     <>
       <TopBarSearch
-        label="Поиск по названию"
-        placeholder="Найти игру"
+        label={t.searchLibrary}
+        placeholder={t.searchLibraryPlaceholder}
         value={query}
         onChange={setQuery}
       />
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <PageTitle>Библиотека</PageTitle>
+          <PageTitle>{t.pages.library}</PageTitle>
         </div>
         <div
           role="group"
-          aria-label="Фильтр"
+          aria-label={t.filter}
           className="glass-flat relative flex rounded-control p-1 text-sm"
         >
-          {(Object.keys(filterLabels) as LibraryFilter[]).map((key) => (
+          {filters.map((key) => (
             <button
               key={key}
               type="button"
@@ -69,14 +62,19 @@ export function LibraryPage() {
               onClick={() => setFilter(key)}
               className="rounded-control px-3 py-1.5 text-muted hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-on-accent"
             >
-              {filterLabels[key]}
+              {t.filters[key]}
             </button>
           ))}
         </div>
         {hasPlaytime && (
-          <Select label="Сортировка" value={sort} options={sortLabels} onChange={setSort} />
+          <Select<LibrarySort>
+            label={t.sorting}
+            value={sort}
+            options={t.sorts}
+            onChange={setSort}
+          />
         )}
-        <Button aria-label="Обновить библиотеку" disabled={refreshing} onClick={refresh}>
+        <Button aria-label={t.refreshLibrary} disabled={refreshing} onClick={refresh}>
           <RefreshCw size={16} aria-hidden className={refreshing ? "animate-spin" : ""} />
         </Button>
       </div>
@@ -94,10 +92,10 @@ export function LibraryPage() {
       {visible.length === 0 && (
         <p role="status" className="py-16 text-center text-muted">
           {games.length === 0 && refreshing
-            ? "Загружаем ваши игры. В первый раз это может занять около минуты."
+            ? t.loadingGames
             : query.trim()
-              ? `Ничего не нашлось по запросу «${query.trim()}»`
-              : "Здесь пока нет игр"}
+              ? t.nothingFound(query.trim())
+              : t.noGames}
         </p>
       )}
 

@@ -19,6 +19,7 @@ use crate::{
     api::{InstallOutcome, InstallStep},
     config::write_atomic,
     error::{Error, Result},
+    language::tr,
     library::{Dlc, Game, InstallStatus, Library},
 };
 
@@ -164,9 +165,10 @@ impl Downloads {
             return self.resume(id);
         }
         if state.running.as_ref().is_some_and(|run| run.game_id == id) {
-            return Err(Error::NotSupported(
-                "Прошлая загрузка ещё отменяется, попробуйте через несколько секунд".to_owned(),
-            ));
+            return Err(Error::NotSupported(tr!(
+                "Прошлая загрузка ещё отменяется, попробуйте через несколько секунд",
+                "The previous download is still being cancelled, try again in a few seconds"
+            )));
         }
         for download in wanted {
             if state.item(&download.game_id).is_none() {
@@ -223,9 +225,10 @@ impl Downloads {
             return Ok(());
         };
         if state.items[index].stage == Stage::Finishing {
-            return Err(Error::NotSupported(
-                "Игра уже скачана и настраивается, подождите".to_owned(),
-            ));
+            return Err(Error::NotSupported(tr!(
+                "Игра уже скачана и настраивается, подождите",
+                "The game is downloaded and is being set up, please wait"
+            )));
         }
         let item = state.items.remove(index);
         state.stop(id);
@@ -244,17 +247,19 @@ impl Downloads {
             None => self.0.library.game(id)?,
         };
         if game.external {
-            return Err(Error::NotSupported(
-                "Эту игру установил Epic Games Launcher, удаляйте её и дополнения там".to_owned(),
-            ));
+            return Err(Error::NotSupported(tr!(
+                "Эту игру установил Epic Games Launcher, удаляйте её и дополнения там",
+                "Epic Games Launcher installed this game, uninstall it and its add-ons there"
+            )));
         }
         {
             let mut state = self.lock();
             // legendary changes its list of games from one process at a time.
             if state.running.is_some() || state.blocked {
-                return Err(Error::NotSupported(
-                    "Сначала поставьте загрузку на паузу".to_owned(),
-                ));
+                return Err(Error::NotSupported(tr!(
+                    "Сначала поставьте загрузку на паузу",
+                    "Pause the download first"
+                )));
             }
             state.blocked = true;
             // Removing a game removes its add-ons as well.
@@ -424,13 +429,17 @@ impl Downloads {
 
 fn plan_game(game: Game, games_dir: &Path) -> Result<Vec<Download>> {
     if let Some(store) = &game.store {
-        return Err(Error::NotSupported(format!(
-            "Эту игру устанавливает другой лаунчер: {store}"
+        return Err(Error::NotSupported(tr!(
+            "Эту игру устанавливает другой лаунчер: {store}",
+            "Another launcher installs this game: {store}"
         )));
     }
     let update = game.status == InstallStatus::Installed;
     if update && !game.update_available {
-        return Err(Error::NotSupported("Игра уже установлена".to_owned()));
+        return Err(Error::NotSupported(tr!(
+            "Игра уже установлена",
+            "The game is already installed"
+        )));
     }
     let folder = game.install_path.unwrap_or_else(|| {
         games_dir.join(if game.folder_name.is_empty() {
@@ -453,19 +462,31 @@ fn plan_game(game: Game, games_dir: &Path) -> Result<Vec<Download>> {
 }
 
 fn plan_dlc(game: Game, dlc: Dlc) -> Result<Download> {
-    let refuse = |reason: &str| Err(Error::NotSupported(reason.to_owned()));
+    let refuse = |reason: String| Err(Error::NotSupported(reason));
     if game.external {
-        return refuse("Эту игру установил Epic Games Launcher, дополнения ставьте там");
+        return refuse(tr!(
+            "Эту игру установил Epic Games Launcher, дополнения ставьте там",
+            "Epic Games Launcher installed this game, install add-ons there"
+        ));
     }
     if !dlc.installable {
-        return refuse("Это дополнение не нужно устанавливать отдельно");
+        return refuse(tr!(
+            "Это дополнение не нужно устанавливать отдельно",
+            "This add-on doesn’t need a separate install"
+        ));
     }
     let Some(folder) = game.install_path else {
-        return refuse("Сначала установите саму игру");
+        return refuse(tr!(
+            "Сначала установите саму игру",
+            "Install the game first"
+        ));
     };
     let update = dlc.status == InstallStatus::Installed;
     if update && !dlc.update_available {
-        return refuse("Дополнение уже установлено");
+        return refuse(tr!(
+            "Дополнение уже установлено",
+            "The add-on is already installed"
+        ));
     }
     Ok(Download::new(dlc.id, Some(game.id), update, folder))
 }

@@ -13,7 +13,10 @@ use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewUrl,
 };
 
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    language::{tr, Language},
+};
 
 const LABEL: &str = "epic-store";
 const HOST: &str = "store.epicgames.com";
@@ -54,8 +57,12 @@ impl StorePage {
         let mut url: Url = format!("https://{HOST}/{path}")
             .parse()
             .expect("the address of the store is valid");
+        let lang = match Language::current() {
+            Language::Ru => "ru",
+            Language::En => "en-US",
+        };
         url.query_pairs_mut()
-            .append_pair("lang", "ru")
+            .append_pair("lang", lang)
             .extend_pairs(query);
         url
     }
@@ -108,9 +115,9 @@ pub fn show(app: &AppHandle, bounds: Bounds, code: impl FnOnce() -> Result<Strin
         Ok(code) => sign_in_url(&code),
         Err(_) => StorePage::Home.url(),
     };
-    let window = app
-        .get_window("main")
-        .ok_or_else(|| Error::NotSupported("Окно уже закрыто".to_owned()))?;
+    let window = app.get_window("main").ok_or_else(|| {
+        Error::NotSupported(tr!("Окно уже закрыто", "The window is already closed"))
+    })?;
     let Bounds {
         x,
         y,

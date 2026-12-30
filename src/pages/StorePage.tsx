@@ -5,20 +5,15 @@ import { TopBarSearch } from "../components/TopBar";
 import { Button } from "../components/ui";
 import { useLibrary } from "../state/library";
 import { errorText, useNotify } from "../state/notifications";
+import { useText } from "../state/settings";
 import type { Bounds, StoreAction, StoreProgress, StorePage as Page } from "../types";
 
-const sections: [string, Page][] = [
-  ["Главная", { kind: "home" }],
-  ["Раздачи", { kind: "giveaways" }],
-  ["Скидки", { kind: "sale" }],
-  ["Новинки", { kind: "new" }],
-  ["Бесплатные", { kind: "free_to_play" }],
-];
+const sections = ["home", "giveaways", "sale", "new", "free_to_play"] as const;
 
-const controls: [StoreAction, string, typeof ArrowLeft][] = [
-  ["back", "Назад", ArrowLeft],
-  ["forward", "Вперёд", ArrowRight],
-  ["reload", "Обновить страницу", RefreshCw],
+const controls: [StoreAction, typeof ArrowLeft][] = [
+  ["back", ArrowLeft],
+  ["forward", ArrowRight],
+  ["reload", RefreshCw],
 ];
 
 /** The website stays open while the user is on another page. */
@@ -30,6 +25,7 @@ let lastProgress: StoreProgress | null = null;
  */
 export function StorePage({ covered }: { covered: boolean }) {
   const { refresh } = useLibrary();
+  const t = useText();
   const notify = useNotify();
   const [query, setQuery] = useState("");
   const [progress, setProgress] = useState(lastProgress);
@@ -58,20 +54,20 @@ export function StorePage({ covered }: { covered: boolean }) {
 
   return (
     <div className="ec-store flex h-full flex-col gap-3">
-      <h1 className="sr-only">Магазин</h1>
+      <h1 className="sr-only">{t.pages.store}</h1>
       <TopBarSearch
-        label="Поиск в магазине Epic"
-        placeholder="Найти в магазине и нажать Enter"
+        label={t.searchStore}
+        placeholder={t.searchStorePlaceholder}
         value={query}
         onChange={setQuery}
         onSubmit={() => query.trim() && open({ kind: "search", text: query })}
       />
-      <div role="toolbar" aria-label="Магазин" className="flex flex-wrap items-center gap-2">
-        {controls.map(([action, label, Icon]) => (
+      <div role="toolbar" aria-label={t.pages.store} className="flex flex-wrap items-center gap-2">
+        {controls.map(([action, Icon]) => (
           <Button
             key={action}
-            aria-label={label}
-            title={label}
+            aria-label={t.storeControls[action]}
+            title={t.storeControls[action]}
             className="px-3"
             onClick={() => report(backend.controlStore(action))}
           >
@@ -82,16 +78,16 @@ export function StorePage({ covered }: { covered: boolean }) {
             />
           </Button>
         ))}
-        {sections.map(([label, page]) => (
-          <Button key={label} onClick={() => open(page)}>
-            {label}
+        {sections.map((kind) => (
+          <Button key={kind} onClick={() => open({ kind })}>
+            {t.storeSections[kind]}
           </Button>
         ))}
         {/* There is no address bar, so this tells whose page is open. */}
         <span className="ml-auto truncate text-xs text-muted">{progress?.host}</span>
         <Button
-          aria-label="Открыть магазин в браузере"
-          title="Открыть магазин в браузере"
+          aria-label={t.storeInBrowser}
+          title={t.storeInBrowser}
           className="px-3"
           onClick={() => report(backend.openStore({ kind: "home" }, true))}
         >
@@ -102,7 +98,7 @@ export function StorePage({ covered }: { covered: boolean }) {
         ref={place}
         className="glass-flat relative grid min-h-0 flex-1 place-items-center rounded-inner p-6 text-center text-sm text-muted"
       >
-        <p role="status">{error ?? "Открываем магазин и входим в ваш аккаунт Epic…"}</p>
+        <p role="status">{error ?? t.openingStore}</p>
       </div>
     </div>
   );

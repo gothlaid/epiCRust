@@ -1,9 +1,10 @@
-import { formatPercent, formatSpeed } from "../format";
 import { activeDownload, downloadTarget, useLibrary } from "../state/library";
+import { useText } from "../state/settings";
 import { ProgressBar } from "./ui";
 
 export function DownloadBar({ onOpen }: { onOpen(): void }) {
   const { games, downloads } = useLibrary();
+  const t = useText();
   const active = activeDownload(downloads);
   const title = active && downloadTarget(games, active)?.title;
   const waiting = downloads.length - (active ? 1 : 0);
@@ -13,24 +14,24 @@ export function DownloadBar({ onOpen }: { onOpen(): void }) {
       {active && title ? (
         <>
           <span className="truncate">
-            {active.update ? "Обновляется" : "Загружается"} {title}
+            {active.update ? t.updating : t.stages.downloading} {title}
           </span>
           <div className="w-32 shrink-0">
-            <ProgressBar value={active.progress} label={`Загрузка ${title}`} />
+            <ProgressBar value={active.progress} label={t.downloadOf(title)} />
           </div>
           <span className="text-muted tabular-nums">
-            {formatPercent(active.progress)}
-            {active.speedMb !== null && `, ${formatSpeed(active.speedMb)}`}
+            {t.percent(active.progress)}
+            {active.speedMb !== null && `, ${t.speed(active.speedMb)}`}
           </span>
-          {waiting > 0 && <span className="text-muted">Ещё {waiting}</span>}
+          {waiting > 0 && <span className="text-muted">{t.moreDownloads(waiting)}</span>}
         </>
       ) : (
         <span className="text-muted">
-          {waiting > 0 ? `Остановлено загрузок: ${waiting}` : "Нет активных загрузок"}
+          {waiting > 0 ? t.stoppedDownloads(waiting) : t.noDownloads}
         </span>
       )}
       <button type="button" onClick={onOpen} className="shrink-0 text-muted hover:text-fg">
-        Все загрузки
+        {t.allDownloads}
       </button>
     </footer>
   );

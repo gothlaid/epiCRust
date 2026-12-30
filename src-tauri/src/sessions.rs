@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::{
     error::{Error, Result},
+    language::tr,
     library::Library,
     saves::{Saves, SyncResult},
 };
@@ -59,7 +60,10 @@ impl Sessions {
     /// Files of a running game must not be changed.
     pub fn check_closed(&self, id: &str) -> Result<()> {
         if self.lock().iter().any(|playing| playing == id) {
-            return Err(Error::NotSupported("Сначала закройте игру".to_owned()));
+            return Err(Error::NotSupported(tr!(
+                "Сначала закройте игру",
+                "Close the game first"
+            )));
         }
         Ok(())
     }

@@ -1,5 +1,6 @@
 import mockLibrary from "../../src-tauri/src/api/mock_library.json";
 import type { Game, InstallStatus, Preferences, Profile, Theme } from "../types";
+import { systemLanguage } from "../i18n";
 import type { Backend } from ".";
 import { createDemoDownloads } from "./demoDownloads";
 
@@ -38,6 +39,7 @@ function toDataUrl(file: File): Promise<string> {
 }
 
 const defaultPreferences: Preferences = {
+  language: systemLanguage,
   defaultFilter: "all",
   defaultSort: "title",
   reduceMotion: false,

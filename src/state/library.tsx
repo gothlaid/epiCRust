@@ -11,6 +11,7 @@ import {
 import { backend } from "../backend";
 import type { Download, Game } from "../types";
 import { errorText, useNotify } from "./notifications";
+import { useText } from "./settings";
 
 interface LibraryContextValue {
   /** Epic Games account name; null when signed out, undefined while loading. */
@@ -55,6 +56,12 @@ export const activeDownload = (downloads: Download[]) =>
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const notify = useNotify();
+  // Another language must not start the effects below again.
+  const text = useText();
+  const latestText = useRef(text);
+  useEffect(() => {
+    latestText.current = text;
+  });
   const [account, setAccount] = useState<string | null>();
   const [games, setGames] = useState<Game[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -71,7 +78,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (current === session.current) setGames(loaded);
     } catch (error) {
       if (current === session.current) {
-        notify(`Не удалось обновить библиотеку. ${errorText(error)}`);
+        notify(`${latestText.current.refreshFailed} ${errorText(error)}`);
       }
     } finally {
       if (current === session.current) setRefreshing(false);
@@ -91,7 +98,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       .catch((error) => {
         if (!mounted) return;
         setAccount(null);
-        notify(`Не удалось загрузить библиотеку. ${errorText(error)}`);
+        notify(`${latestText.current.libraryFailed} ${errorText(error)}`);
       });
     return () => {
       mounted = false;
@@ -166,14 +173,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       backend.onSavesSynced(({ gameId, result, error }) => {
         const title = games.find((game) => game.id === gameId)?.title ?? gameId;
         if (error) {
-          notify(`Сохранения «${title}» не отправлены в облако. ${error}`);
+          notify(`${text.savesNotSent(title)} ${error}`);
         } else if (result?.kind === "conflict") {
-          notify(
-            `Сохранения «${title}» изменились и здесь, и в облаке. Откройте игру в библиотеке и выберите, какие оставить.`,
-          );
+          notify(text.savesConflict(title));
         }
       }),
-    [notify, games],
+    [notify, games, text],
   );
 
   const actions = useMemo(() => {

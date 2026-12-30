@@ -1,5 +1,7 @@
 //! What legendary prints while it installs a game.
 
+use crate::language::{tr, Language};
+
 /// legendary counts in MiB, the interface in megabytes.
 const MB_IN_MIB: f64 = 1.048_576;
 
@@ -78,13 +80,19 @@ fn explain(reason: &str) -> String {
     match space {
         Some((free, needed)) => {
             // GiB to gigabytes.
-            let gb = |gib: f64| gib * MB_IN_MIB * 1.024;
-            format!(
-                "не хватает места на диске: свободно {:.1} ГБ, нужно {:.1} ГБ",
+            let gb = |gib: f64| {
+                let text = format!("{:.1}", gib * MB_IN_MIB * 1.024);
+                match Language::current() {
+                    Language::Ru => text.replace('.', ","),
+                    Language::En => text,
+                }
+            };
+            tr!(
+                "не хватает места на диске: свободно {} ГБ, нужно {} ГБ",
+                "not enough disk space: {} GB free, {} GB needed",
                 gb(free),
                 gb(needed)
             )
-            .replace('.', ",")
         }
         None => reason.to_owned(),
     }

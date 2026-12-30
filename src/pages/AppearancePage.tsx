@@ -4,13 +4,13 @@ import { backend } from "../backend";
 import { ColorField } from "../components/ColorField";
 import { Button, Switch, PageTitle, Section, Slider } from "../components/ui";
 import { errorText, useNotify } from "../state/notifications";
-import { useSettings } from "../state/settings";
+import { useSettings, useText } from "../state/settings";
 import { themeVariables } from "../theme/apply";
 import { accentColors, backgroundColors } from "../theme/colors";
 import { presets } from "../theme/presets";
 import type { Theme } from "../types";
 
-const CSS_EXAMPLE = `/* Классы: .ec-sidebar, .ec-main, .ec-grid, .ec-card,
+const cssExample = (classes: string) => `/* ${classes}: .ec-sidebar, .ec-main, .ec-grid, .ec-card,
    .ec-game-panel, .ec-section, .ec-download, .ec-downloads, .ec-toast */
 .ec-card:hover {
   transform: translateY(-4px);
@@ -18,11 +18,12 @@ const CSS_EXAMPLE = `/* Классы: .ec-sidebar, .ec-main, .ec-grid, .ec-card,
 
 export function AppearancePage() {
   const { theme, setTheme } = useSettings();
+  const t = useText();
   const notify = useNotify();
 
   /** Any manual change turns a preset into the user's own theme. */
   const customise = (changes: Partial<Theme>) =>
-    setTheme({ ...theme, id: "custom", name: "Своя тема", ...changes });
+    setTheme({ ...theme, id: "custom", name: t.customTheme, ...changes });
 
   /** A preset changes the colours but keeps the picture the user has chosen. */
   const selectPreset = (preset: Theme) => {
@@ -35,7 +36,7 @@ export function AppearancePage() {
       const imported = await backend.importTheme();
       if (!imported) return;
       setTheme(imported);
-      notify(`Тема «${imported.name}» применена`);
+      notify(t.themeApplied(imported.name));
     } catch (error) {
       notify(errorText(error));
     }
@@ -43,7 +44,7 @@ export function AppearancePage() {
 
   const exportTheme = async () => {
     try {
-      if (await backend.exportTheme(theme)) notify("Тема сохранена в файл");
+      if (await backend.exportTheme(theme)) notify(t.themeSaved);
     } catch (error) {
       notify(errorText(error));
     }
@@ -52,20 +53,20 @@ export function AppearancePage() {
   return (
     <div className="flex max-w-4xl flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>Внешний вид</PageTitle>
+        <PageTitle>{t.pages.appearance}</PageTitle>
         <div className="flex gap-2">
           <Button onClick={importTheme}>
             <FileUp size={16} aria-hidden />
-            Импорт темы
+            {t.importTheme}
           </Button>
           <Button onClick={exportTheme}>
             <FileDown size={16} aria-hidden />
-            Экспорт темы
+            {t.exportTheme}
           </Button>
         </div>
       </div>
 
-      <Section title="Готовые темы">
+      <Section title={t.presets}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
           {presets.map((preset) => (
             <PresetButton
@@ -78,17 +79,17 @@ export function AppearancePage() {
         </div>
       </Section>
 
-      <Section title="Цвета" hint="Цвет текста, панелей и границ подбирается под выбранный фон.">
+      <Section title={t.colors} hint={t.colorsHint}>
         <div className="flex flex-wrap gap-8">
           <ColorField
-            label="Акцент"
+            label={t.accent}
             value={theme.colors.accent}
             onChange={(accent) =>
               customise({ colors: { ...theme.colors, ...accentColors(accent) } })
             }
           />
           <ColorField
-            label="Фон"
+            label={t.background}
             value={theme.colors.bgBase}
             onChange={(base) =>
               customise({ colors: { ...theme.colors, ...backgroundColors(base) }, gradient: [] })
@@ -151,6 +152,7 @@ function BackgroundSection({
 }) {
   const notify = useNotify();
   const { background } = theme;
+  const t = useText();
   const [url, setUrl] = useState(background.kind === "url" ? background.url : "");
 
   /** Cards become see-through, otherwise they would hide a new picture. */
@@ -174,7 +176,7 @@ function BackgroundSection({
     event.preventDefault();
     const address = url.trim();
     if (!address.startsWith("https://")) {
-      notify("Адрес картинки должен начинаться с https://");
+      notify(t.imageAddressHttps);
       return;
     }
     try {
@@ -183,52 +185,52 @@ function BackgroundSection({
       await image.decode();
       setBackground({ kind: "url", url: address });
     } catch {
-      notify("По этому адресу не удалось загрузить картинку");
+      notify(t.imageAddressFailed);
     }
   };
 
   return (
-    <Section title="Фон приложения">
+    <Section title={t.appBackground}>
       <div className="flex flex-wrap items-center gap-3">
         <Button onClick={pickFile}>
           <ImagePlus size={16} aria-hidden />
-          Выбрать картинку
+          {t.chooseImage}
         </Button>
         <form onSubmit={applyUrl} className="flex min-w-72 flex-1 gap-2">
           <input
             type="text"
             inputMode="url"
-            aria-label="Адрес картинки"
+            aria-label={t.imageAddress}
             placeholder="https://example.com/image.jpg"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             className="field min-w-0 flex-1 px-3 py-2 text-sm"
           />
           <Button type="submit" disabled={!url.trim()}>
-            Применить
+            {t.apply}
           </Button>
         </form>
         {background.kind !== "none" && (
-          <Button onClick={() => customise({ background: { kind: "none" } })}>Убрать</Button>
+          <Button onClick={() => customise({ background: { kind: "none" } })}>{t.clear}</Button>
         )}
       </div>
       <div className="mt-6 grid gap-6 sm:grid-cols-3">
         <Slider
-          label="Размытие фона"
+          label={t.backgroundBlur}
           value={theme.bgBlur}
           max={40}
           unit=" px"
           onChange={(bgBlur) => customise({ bgBlur })}
         />
         <Slider
-          label="Непрозрачность карточек"
+          label={t.cardOpacity}
           value={Math.round(theme.cardOpacity * 100)}
           max={100}
           unit="%"
           onChange={(percent) => customise({ cardOpacity: percent / 100 })}
         />
         <Slider
-          label="Скругление"
+          label={t.radius}
           value={theme.radius}
           max={28}
           unit=" px"
@@ -241,22 +243,20 @@ function BackgroundSection({
 
 function CustomCssSection() {
   const { customCss, setCustomCss, preferences, setPreferences } = useSettings();
+  const t = useText();
 
   return (
-    <Section
-      title="Свой CSS"
-      hint="Применяется поверх темы сразу и сохраняется автоматически. Если интерфейс сломался, нажмите Ctrl+Shift+D, чтобы отключить свои стили. Правило @import не поддерживается."
-    >
+    <Section title={t.customCss} hint={t.customCssHint}>
       <Switch
-        label="Применять свой CSS"
+        label={t.customCssApply}
         checked={preferences.customCssEnabled}
         onChange={(customCssEnabled) => setPreferences({ customCssEnabled })}
       />
       <textarea
-        aria-label="Свой CSS"
+        aria-label={t.customCss}
         value={customCss}
         onChange={(event) => setCustomCss(event.target.value)}
-        placeholder={CSS_EXAMPLE}
+        placeholder={cssExample(t.customCssClasses)}
         rows={12}
         spellCheck={false}
         className="field mt-3 block w-full resize-y p-3 font-mono text-sm select-text"

@@ -12,11 +12,16 @@ use super::{
     profile::Profile,
     theme::{Background, Theme},
 };
-use crate::error::{Error, Result};
+use crate::{
+    error::{Error, Result},
+    language::Language,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Preferences {
+    #[serde(default = "Language::before_choice")]
+    pub language: Language,
     pub default_filter: LibraryFilter,
     pub default_sort: LibrarySort,
     pub reduce_motion: bool,
@@ -34,6 +39,7 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            language: Language::system(),
             default_filter: LibraryFilter::All,
             default_sort: LibrarySort::Title,
             reduce_motion: false,
@@ -278,6 +284,16 @@ mod tests {
         assert_eq!(settings.profile, profile);
         assert_eq!(settings.theme, Some(sample()));
         assert_eq!(settings.custom_css, ".ec-card { border: 0 }");
+    }
+
+    #[test]
+    fn older_settings_stay_russian() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("settings.json"), r#"{"glassTint": 40}"#).unwrap();
+        let store = ConfigStore::open(dir.path().into()).unwrap();
+        let preferences = store.preferences().unwrap();
+        assert_eq!(preferences.language, Language::Ru);
+        assert_eq!(preferences.glass_tint, 40);
     }
 
     #[test]

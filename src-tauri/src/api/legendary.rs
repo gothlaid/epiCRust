@@ -2,16 +2,27 @@
 //! separate program: <https://github.com/legendary-gl/legendary>.
 
 use std::{
-    collections::HashMap,
-    fs,
-    path::PathBuf,
+    collections::{HashMap, VecDeque},
+    fs::{self, File},
+    io::{BufRead, BufReader, Read, Write},
+    path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, RecvTimeoutError, Sender},
+    },
+    thread,
+    time::Duration,
 };
 
 use serde::Deserialize;
 
-use super::{installed, EpicClient};
+use super::{
+    install_log::{self, Line},
+    installed::{self, megabytes, Installation},
+    process::{hide_console, ProcessGroup},
+    EpicClient, GameSize, InstallOutcome, InstallStep,
+};
 use crate::{
     error::{Error, Result},
     library::{Game, InstallStatus},
@@ -22,9 +33,10 @@ pub struct LegendaryClient {
     /// legendary keeps the session and its cache here. A folder of our own
     /// keeps the app apart from a legendary the user may have installed.
     config_dir: PathBuf,
-    /// legendary is not meant to run several times at once.
-    lock: Mutex<()>,
 }
+
+/// Lines of the log kept to explain a failure.
+const LOG_TAIL: usize = 40;
 
 impl LegendaryClient {
     pub fn new(config_dir: PathBuf) -> Result<Self> {
@@ -34,32 +46,161 @@ impl LegendaryClient {
         Ok(Self {
             program,
             config_dir,
-            lock: Mutex::new(()),
         })
     }
 
-    fn run(&self, args: &[&str]) -> Result<Vec<u8>> {
-        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+    /// legendary itself guards its files, so a game can be started while
+    /// another one is being downloaded.
+    fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.program);
         command
             .args(args)
             .env("LEGENDARY_CONFIG_PATH", &self.config_dir)
             .stdin(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        let output = command
-            .output()
-            .map_err(|e| Error::Epic(format!("не удалось запустить legendary ({e})")))?;
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Result<Vec<u8>> {
+        let mut command = self.command(args);
+        hide_console(&mut command);
+        let output = command.output().map_err(cannot_start)?;
         if output.status.success() {
             Ok(output.stdout)
         } else {
-            Err(Error::Epic(last_error(&output.stderr)))
+            Err(Error::Epic(last_error(&String::from_utf8_lossy(
+                &output.stderr,
+            ))))
         }
     }
+
+    fn record(&self, id: &str) -> Option<Installation> {
+        installed::by_legendary(&self.config_dir).remove(id)
+    }
+
+    /// Removes a game from legendary's list without touching its files.
+    fn forget(&self, id: &str) -> Result<()> {
+        self.run(&["-y", "uninstall", "--keep-files", "--skip-uninstaller", id])
+            .map(drop)
+    }
+
+    /// Runs one installation. legendary reports success in many cases that
+    /// are not, so the caller has to check its list afterwards.
+    fn run_install(
+        &self,
+        id: &str,
+        folder: &Path,
+        stop: &AtomicBool,
+        report: &mut dyn FnMut(InstallStep),
+    ) -> Result<InstallOutcome> {
+        let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
+            return Err(Error::NotSupported(
+                "Игру нельзя установить в корень диска".to_owned(),
+            ));
+        };
+        let mut command = self.command(&["install", id, "--skip-dlcs", "--skip-sdl"]);
+        command
+            .arg("--base-path")
+            .arg(parent)
+            .arg("--game-folder")
+            .arg(name)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut process = ProcessGroup::spawn(command).map_err(cannot_start)?;
+
+        // Agrees to every question. Unlike the --yes option, this also runs
+        // the installers of components the game needs, such as DirectX.
+        if let Some(mut stdin) = process.child.stdin.take() {
+            let _ = stdin.write_all(&b"y\n".repeat(16));
+        }
+        let (sender, lines) = mpsc::channel();
+        if let Some(stdout) = process.child.stdout.take() {
+            send_lines(stdout, sender.clone());
+        }
+        if let Some(stderr) = process.child.stderr.take() {
+            send_lines(stderr, sender);
+        }
+
+        let mut log = VecDeque::new();
+        let mut size_known = false;
+        let mut downloaded = false;
+        let mut refused = None;
+        loop {
+            if stop.load(Ordering::Relaxed) && !downloaded {
+                process.stop();
+                return Ok(InstallOutcome::Stopped);
+            }
+            let line = match lines.recv_timeout(Duration::from_millis(100)) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
+            match install_log::parse(&line) {
+                Line::DownloadSize(mb) => {
+                    size_known = true;
+                    report(InstallStep::Size(mb));
+                }
+                Line::Progress {
+                    fraction,
+                    eta_seconds,
+                } => report(InstallStep::Progress {
+                    fraction,
+                    eta_seconds,
+                }),
+                Line::Speed(mb) => report(InstallStep::Speed(mb)),
+                Line::Downloaded => {
+                    downloaded = true;
+                    report(InstallStep::Finishing);
+                }
+                Line::WriteFailed(file) => {
+                    process.stop();
+                    return Err(Error::Epic(format!(
+                        "не удалось записать файл {file}. Проверьте место на диске и антивирус"
+                    )));
+                }
+                Line::Refused(reason) => refused = Some(reason),
+                Line::Other => {}
+            }
+            if log.len() == LOG_TAIL {
+                log.pop_front();
+            }
+            log.push_back(line);
+        }
+
+        let status = process.wait()?;
+        if let Some(reason) = refused {
+            return Err(Error::Epic(reason));
+        }
+        if !status.success() {
+            return Err(Error::Epic(last_error(
+                log.make_contiguous().join("\n").as_str(),
+            )));
+        }
+        if size_known && !downloaded {
+            return Err(Error::Epic("загрузка прервалась".to_owned()));
+        }
+        Ok(InstallOutcome::Installed)
+    }
+}
+
+fn cannot_start(error: std::io::Error) -> Error {
+    Error::Epic(format!("не удалось запустить legendary ({error})"))
+}
+
+fn send_lines(source: impl Read + Send + 'static, sender: Sender<String>) {
+    thread::spawn(move || {
+        let mut reader = BufReader::new(source);
+        let mut line = Vec::new();
+        while matches!(reader.read_until(b'\n', &mut line), Ok(read) if read > 0) {
+            if sender
+                .send(String::from_utf8_lossy(&line).trim_end().to_owned())
+                .is_err()
+            {
+                break;
+            }
+            line.clear();
+        }
+    });
 }
 
 impl EpicClient for LegendaryClient {
@@ -91,14 +232,114 @@ impl EpicClient for LegendaryClient {
         }
         // --third-party adds games that run through EA or Ubisoft launchers.
         let output = self.run(&["list", "--third-party", "--json"])?;
-        parse_library(&output, &installed::sizes_mb())
+        parse_library(&output)
     }
 
-    fn launch(&self, game: &Game) -> Result<()> {
-        Err(Error::NotSupported(format!(
-            "Запуск из epiCRust ещё не готов. Пока открывайте «{}» через Epic Games Launcher.",
-            game.title
-        )))
+    fn installed(&self) -> HashMap<String, Installation> {
+        let mut games = installed::by_legendary(&self.config_dir);
+        games.extend(installed::by_epic());
+        games.retain(|_, game| game.path.exists());
+        games
+    }
+
+    fn size(&self, id: &str) -> Result<GameSize> {
+        #[derive(Deserialize)]
+        struct Info {
+            manifest: Option<Size>,
+        }
+        #[derive(Deserialize)]
+        struct Size {
+            download_size: u64,
+            disk_size: u64,
+        }
+        let info: Info = serde_json::from_slice(&self.run(&["info", id, "--json"])?)?;
+        let size = info
+            .manifest
+            .ok_or_else(|| Error::Epic("размер игры неизвестен".to_owned()))?;
+        Ok(GameSize {
+            download_mb: megabytes(size.download_size),
+            disk_mb: megabytes(size.disk_size),
+        })
+    }
+
+    fn install(
+        &self,
+        id: &str,
+        folder: &Path,
+        stop: &AtomicBool,
+        report: &mut dyn FnMut(InstallStep),
+    ) -> Result<InstallOutcome> {
+        let mut before = self.record(id);
+        if before.as_ref().is_some_and(|game| !game.path.exists()) {
+            // Otherwise legendary would install to the old place.
+            self.forget(id)?;
+            before = None;
+        }
+        let result = self.run_install(id, folder, stop, report);
+        let after = self.record(id);
+        match result {
+            Ok(InstallOutcome::Installed) if after.is_none() => Err(Error::Epic(
+                "игра не установилась, попробуйте ещё раз".into(),
+            )),
+            Err(error) => {
+                // legendary lists a game as installed even if its files are
+                // incomplete. Without the record the next try completes them.
+                let version = |game: &Installation| game.version.clone();
+                if after.is_some() && after.as_ref().map(version) != before.as_ref().map(version) {
+                    self.forget(id)?;
+                }
+                Err(error)
+            }
+            result => result,
+        }
+    }
+
+    fn discard_progress(&self, id: &str) {
+        let _ = fs::remove_file(self.config_dir.join("tmp").join(format!("{id}.resume")));
+    }
+
+    fn uninstall(&self, id: &str) -> Result<()> {
+        self.run(&["-y", "uninstall", id])?;
+        match self.record(id) {
+            Some(_) => Err(Error::Epic(
+                "игру не удалось удалить, попробуйте ещё раз".to_owned(),
+            )),
+            None => Ok(()),
+        }
+    }
+
+    fn launch(&self, id: &str) -> Result<()> {
+        let record = self.record(id);
+        if let Some(external) = installed::by_epic().remove(id) {
+            // legendary only starts games from its own list. Importing reads
+            // the files of the game and does not change them.
+            if record
+                .as_ref()
+                .is_none_or(|game| game.path != external.path)
+            {
+                if record.is_some() {
+                    self.forget(id)?;
+                }
+                let path = external.path.to_string_lossy();
+                self.run(&["-y", "import", "--skip-dlcs", id, &path])?;
+            }
+        }
+        if self.record(id).is_none() {
+            return Err(Error::Epic("игра не установлена".to_owned()));
+        }
+
+        // The game may inherit the output, so a pipe could stay open until
+        // the user quits it.
+        let log_path = self.config_dir.join("launch.log");
+        let log = File::create(&log_path)?;
+        let mut command = self.command(&["launch", id]);
+        command.stdout(Stdio::null()).stderr(log);
+        hide_console(&mut command);
+        if command.status().map_err(cannot_start)?.success() {
+            return Ok(());
+        }
+        let log = fs::read(&log_path)?;
+        Err(Error::Epic(last_error(&String::from_utf8_lossy(&log))))
     }
 }
 
@@ -114,6 +355,14 @@ struct ListedGame {
     app_title: String,
     #[serde(default)]
     metadata: Option<Metadata>,
+    /// By platform.
+    #[serde(default)]
+    asset_infos: HashMap<String, Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    build_version: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -122,6 +371,13 @@ struct Metadata {
     developer: Option<String>,
     description: Option<String>,
     key_images: Option<Vec<KeyImage>>,
+    custom_attributes: Option<HashMap<String, Attribute>>,
+}
+
+#[derive(Deserialize)]
+struct Attribute {
+    #[serde(default)]
+    value: String,
 }
 
 #[derive(Deserialize)]
@@ -131,20 +387,39 @@ struct KeyImage {
     url: String,
 }
 
-fn parse_library(json: &[u8], installed_mb: &HashMap<String, u32>) -> Result<Vec<Game>> {
+fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
     let listed: Vec<ListedGame> = serde_json::from_slice(json)?;
     Ok(listed
         .into_iter()
-        .map(|game| {
+        .map(|mut game| {
             let metadata = game.metadata.unwrap_or_default();
-            let size_mb = installed_mb.get(&game.app_name).copied();
+            let mut attributes = metadata.custom_attributes.unwrap_or_default();
+            let mut attribute = |name: &str| {
+                attributes
+                    .remove(name)
+                    .map(|attribute| attribute.value)
+                    .filter(|value| !value.is_empty())
+            };
+            // legendary picks the version for the system it runs on.
+            let asset = if cfg!(target_os = "macos") {
+                game.asset_infos.remove("Mac")
+            } else {
+                None
+            };
+            let asset = asset.or_else(|| game.asset_infos.remove("Windows"));
             Game {
-                status: if size_mb.is_some() {
-                    InstallStatus::Installed
-                } else {
-                    InstallStatus::NotInstalled
-                },
-                size_mb,
+                status: InstallStatus::NotInstalled,
+                size_mb: None,
+                install_path: None,
+                external: false,
+                update_available: false,
+                version: asset.map(|asset| asset.build_version),
+                store: attribute("ThirdPartyManagedApp")
+                    .or_else(|| attribute("ThirdPartyManagedProvider")),
+                folder_name: folder_name(
+                    &attribute("FolderName").unwrap_or_else(|| game.app_title.clone()),
+                    &game.app_name,
+                ),
                 cover: cover(metadata.key_images.as_deref().unwrap_or_default()),
                 // Epic often repeats the title instead of a description.
                 description: metadata
@@ -159,6 +434,16 @@ fn parse_library(json: &[u8], installed_mb: &HashMap<String, u32>) -> Result<Vec
             }
         })
         .collect())
+}
+
+/// A name that is a single folder on every system.
+fn folder_name(wanted: &str, id: &str) -> String {
+    let name: String = wanted
+        .chars()
+        .filter(|c| !c.is_control() && !r#"<>:"/\|?*"#.contains(*c))
+        .collect();
+    let name = name.trim_matches(['.', ' ']);
+    if name.is_empty() { id } else { name }.to_owned()
 }
 
 /// The portrait cover, scaled down by Epic's image server.
@@ -189,8 +474,7 @@ fn extract_code(text: &str) -> Option<String> {
 }
 
 /// The last error legendary logged, without the `[cli] ERROR:` prefix.
-fn last_error(stderr: &[u8]) -> String {
-    let log = String::from_utf8_lossy(stderr);
+fn last_error(log: &str) -> String {
     // After a crash the last line is from the packager and says nothing, the
     // one before it is the exception.
     let mut lines = log
@@ -202,11 +486,42 @@ fn last_error(stderr: &[u8]) -> String {
         .find(|line| line.contains("ERROR:") || line.contains("CRITICAL:"))
         .or_else(|| lines.next())
         .unwrap_or("legendary завершилась с ошибкой");
-    line.split_once("ERROR: ")
+    let message = line
+        .split_once("ERROR: ")
         .or_else(|| line.split_once("CRITICAL: "))
         .map_or(line, |(_, message)| message)
-        .trim()
-        .to_owned()
+        .trim();
+    translate(message).unwrap_or(message).to_owned()
+}
+
+/// The errors a user is likely to meet.
+fn translate(message: &str) -> Option<&'static str> {
+    let known = [
+        (
+            "Login failed",
+            "вход устарел или нет интернета. Проверьте сеть, затем войдите заново",
+        ),
+        ("No saved credentials", "сначала войдите в аккаунт"),
+        (
+            "Game is out of date",
+            "вышло обновление, установите его перед запуском",
+        ),
+        (
+            "Failed to acquire installed data lock",
+            "сейчас устанавливается другая игра, подождите",
+        ),
+        ("appears to be deleted", "папка с игрой не найдена"),
+        (
+            "No write access",
+            "нет прав на запись в папку для игр, выберите другую в настройках",
+        ),
+        ("ConnectionError", "нет связи с серверами Epic"),
+        ("Timeout", "серверы Epic не отвечают"),
+    ];
+    known
+        .iter()
+        .find(|(text, _)| message.contains(text))
+        .map(|(_, translation)| *translation)
 }
 
 #[cfg(test)]
@@ -216,23 +531,27 @@ mod tests {
     #[test]
     fn reads_the_game_list() {
         let json = br#"[
-            {"app_name": "Fir", "app_title": "Fir Tree", "asset_infos": {}, "dlcs": [],
-             "metadata": {"developer": "Studio", "description": "Fir Tree", "keyImages": [
+            {"app_name": "Fir", "app_title": "Fir Tree", "dlcs": [],
+             "asset_infos": {"Windows": {"build_version": "2.0", "label_name": "Live"}},
+             "metadata": {"developer": "Studio", "description": "Fir Tree",
+                "customAttributes": {"FolderName": {"type": "STRING", "value": "Fir: Tree/.."},
+                    "ThirdPartyManagedApp": {"value": "Origin"}}, "keyImages": [
                 {"type": "Thumbnail", "url": "https://cdn/t.jpg"},
                 {"type": "DieselGameBoxTall", "url": "http://cdn/tall.jpg"}]}},
             {"app_name": "Oak", "app_title": "Oak", "metadata": null}
         ]"#;
-        let installed = HashMap::from([("Fir".to_owned(), 1500)]);
-        let games = parse_library(json, &installed).unwrap();
+        let games = parse_library(json).unwrap();
 
-        assert_eq!(games[0].status, InstallStatus::Installed);
-        assert_eq!(games[0].size_mb, Some(1500));
+        assert_eq!(games[0].version.as_deref(), Some("2.0"));
+        assert_eq!(games[0].folder_name, "Fir Tree");
+        assert_eq!(games[0].store.as_deref(), Some("Origin"));
         assert_eq!(games[0].description, "");
         assert_eq!(
             games[0].cover.as_deref(),
             Some("https://cdn/tall.jpg?w=480&h=640&resize=1")
         );
-        assert_eq!(games[1].status, InstallStatus::NotInstalled);
+        assert_eq!(games[1].store, None);
+        assert_eq!(folder_name("..", "Oak"), "Oak");
         assert_eq!(games[1].cover, None);
     }
 
@@ -251,10 +570,10 @@ mod tests {
 
     #[test]
     fn finds_the_error_in_the_log() {
-        let log = b"[cli] INFO: Logging in...\n[cli] ERROR: Login failed, cannot continue!\n[cli] INFO: bye\n";
-        assert_eq!(last_error(log), "Login failed, cannot continue!");
+        let log = "[cli] INFO: Logging in...\n[cli] ERROR: Something odd\n[cli] INFO: bye\n";
+        assert_eq!(last_error(log), "Something odd");
 
-        let crash = b"Traceback (most recent call last):\nValueError: No saved credentials\n[PYI-1:ERROR] Failed to execute script\n";
-        assert_eq!(last_error(crash), "ValueError: No saved credentials");
+        let crash = "Traceback (most recent call last):\nValueError: No saved credentials\n[PYI-1:ERROR] Failed to execute script\n";
+        assert_eq!(last_error(crash), "сначала войдите в аккаунт");
     }
 }

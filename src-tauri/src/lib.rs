@@ -1,20 +1,25 @@
 mod api;
 mod commands;
 mod config;
+mod downloads;
 mod error;
 mod library;
 mod login_window;
 mod window;
 
+use std::sync::Arc;
+
 use api::LegendaryClient;
 use config::ConfigStore;
+use downloads::{Downloads, Event};
 use library::Library;
-use tauri::Manager;
+use tauri::{Emitter, Manager, RunEvent};
 
 /// State shared by all Tauri commands.
 pub struct AppState {
     config: ConfigStore,
-    library: Library,
+    library: Arc<Library>,
+    downloads: Downloads,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -25,11 +30,28 @@ pub fn run() {
         .setup(|app| {
             let config = ConfigStore::open(app.path().app_config_dir()?)?;
             let data_dir = app.path().app_data_dir()?;
-            let library = Library::new(
-                Box::new(LegendaryClient::new(data_dir.join("legendary"))?),
+            let library = Arc::new(Library::new(
+                Arc::new(LegendaryClient::new(data_dir.join("legendary"))?),
                 data_dir.join("library-cache.json"),
+            ));
+            let handle = app.handle().clone();
+            let downloads = Downloads::open(
+                library.clone(),
+                data_dir.join("downloads.json"),
+                // Sending fails only while the window is closing.
+                move |event| {
+                    let _ = match event {
+                        Event::Changed(list) => handle.emit("downloads", list),
+                        Event::LibraryChanged => handle.emit("library", ()),
+                    };
+                },
             );
-            app.manage(AppState { config, library });
+            downloads.run_next();
+            app.manage(AppState {
+                config,
+                library,
+                downloads,
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -41,6 +63,14 @@ pub fn run() {
             commands::login,
             commands::logout,
             commands::launch_game,
+            commands::get_game_size,
+            commands::get_downloads,
+            commands::install_game,
+            commands::pause_download,
+            commands::resume_download,
+            commands::cancel_download,
+            commands::uninstall_game,
+            commands::pick_games_dir,
             commands::get_settings,
             commands::save_preferences,
             commands::save_profile,
@@ -51,6 +81,11 @@ pub fn run() {
             commands::pick_background,
             commands::save_custom_css,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start the application");
+        .build(tauri::generate_context!())
+        .expect("failed to start the application")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                app.state::<AppState>().downloads.shut_down();
+            }
+        });
 }

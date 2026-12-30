@@ -1,6 +1,6 @@
 import { formatPercent, formatPlaytime } from "../format";
-import type { Download } from "../state/library";
-import type { Game } from "../types";
+import type { Download, Game } from "../types";
+import { stageLabels } from "./downloadStage";
 import { Cover } from "./Cover";
 import { ProgressBar } from "./ui";
 
@@ -32,11 +32,13 @@ export function GameCard({
         </span>
         <span className="mt-1 text-xs text-muted">
           {download
-            ? `${download.paused ? "На паузе" : "Загрузка"}, ${formatPercent(download.progress)}`
+            ? `${stageLabels[download.stage]}, ${formatPercent(download.progress)}`
             : installed
-              ? game.playtimeMinutes === null
-                ? "Установлена"
-                : formatPlaytime(game.playtimeMinutes)
+              ? game.updateAvailable
+                ? "Есть обновление"
+                : game.playtimeMinutes === null
+                  ? "Установлена"
+                  : formatPlaytime(game.playtimeMinutes)
               : "Не установлена"}
         </span>
         {download && <ProgressBar value={download.progress} label={`Загрузка ${game.title}`} />}

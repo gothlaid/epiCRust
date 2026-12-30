@@ -2,20 +2,54 @@
 //!
 //! The rest of the app only knows the [`EpicClient`] trait.
 
+mod install_log;
 mod installed;
 mod legendary;
 #[cfg(test)]
 mod mock;
+mod process;
 
+use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
+
+pub use installed::Installation;
 pub use legendary::LegendaryClient;
 #[cfg(test)]
 pub use mock::MockEpicClient;
+
+use serde::Serialize;
 
 use crate::{error::Result, library::Game};
 
 /// Epic's own page: after signing in it shows JSON with a one-time code.
 /// The client id is the one of the official launcher, as used by legendary.
 pub const LOGIN_URL: &str = "https://www.epicgames.com/id/login?redirectUrl=https%3A//www.epicgames.com/id/api/redirect%3FclientId%3D34a02cf8f4414e29b15921876da36f9a%26responseType%3Dcode";
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameSize {
+    pub download_mb: u32,
+    pub disk_mb: u32,
+}
+
+/// Reported while a game is being installed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InstallStep {
+    /// Megabytes left to download; less than the whole game when resuming.
+    Size(f64),
+    /// `fraction` is relative to that size.
+    Progress { fraction: f64, eta_seconds: u64 },
+    /// Megabytes per second.
+    Speed(f64),
+    /// Everything is downloaded, only the setup of the game is left.
+    Finishing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallOutcome {
+    Installed,
+    /// Stopped on request; the next install continues from there.
+    Stopped,
+}
 
 pub trait EpicClient: Send + Sync {
     /// Name of the signed-in account.
@@ -29,6 +63,27 @@ pub trait EpicClient: Send + Sync {
     /// Games owned by the account. May take a minute the first time.
     fn fetch_library(&self) -> Result<Vec<Game>>;
 
+    /// Installed games by id. Fast and works offline.
+    fn installed(&self) -> HashMap<String, Installation>;
+
+    fn size(&self, id: &str) -> Result<GameSize>;
+
+    /// Installs or updates a game and returns when that is over. `stop` may
+    /// be set at any time from another thread.
+    fn install(
+        &self,
+        id: &str,
+        folder: &Path,
+        stop: &AtomicBool,
+        report: &mut dyn FnMut(InstallStep),
+    ) -> Result<InstallOutcome>;
+
+    /// Forgets how far an interrupted install got.
+    fn discard_progress(&self, id: &str);
+
+    /// Deletes the files of the game, but not others in the same folder.
+    fn uninstall(&self, id: &str) -> Result<()>;
+
     /// Starts an installed game.
-    fn launch(&self, game: &Game) -> Result<()>;
+    fn launch(&self, id: &str) -> Result<()>;
 }

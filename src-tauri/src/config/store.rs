@@ -25,6 +25,8 @@ pub struct Preferences {
     pub glass_window: bool,
     /// How strongly the theme colour covers the desktop, in percent.
     pub glass_tint: u8,
+    /// Where new games are installed; the default folder if not set.
+    pub games_dir: Option<PathBuf>,
 }
 
 impl Default for Preferences {
@@ -36,6 +38,7 @@ impl Default for Preferences {
             custom_css_enabled: true,
             glass_window: false,
             glass_tint: 65,
+            games_dir: None,
         }
     }
 }
@@ -64,6 +67,7 @@ pub struct Settings {
     pub theme: Option<Theme>,
     pub custom_css: String,
     pub backgrounds_dir: PathBuf,
+    pub default_games_dir: PathBuf,
 }
 
 /// An exported theme: the theme itself plus its local background image, so
@@ -99,14 +103,26 @@ impl ConfigStore {
 
     pub fn settings(&self) -> Result<Settings> {
         Ok(Settings {
-            preferences: read_json(&self.dir.join("settings.json"))?.unwrap_or_default(),
+            preferences: self.preferences()?,
             profile: read_json(&self.dir.join("profile.json"))?.unwrap_or_default(),
             theme: self.theme()?,
             custom_css: read_optional(&self.dir.join("custom.css"))?
                 .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
                 .unwrap_or_default(),
             backgrounds_dir: self.backgrounds_dir(),
+            default_games_dir: default_games_dir(),
         })
+    }
+
+    fn preferences(&self) -> Result<Preferences> {
+        Ok(read_json(&self.dir.join("settings.json"))?.unwrap_or_default())
+    }
+
+    pub fn games_dir(&self) -> Result<PathBuf> {
+        Ok(self
+            .preferences()?
+            .games_dir
+            .unwrap_or_else(default_games_dir))
     }
 
     pub fn save_preferences(&self, preferences: &Preferences) -> Result<()> {
@@ -210,6 +226,10 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
 }
 
 /// Writes to a temporary file first, so a crash cannot leave half a file.
+fn default_games_dir() -> PathBuf {
+    std::env::home_dir().unwrap_or_default().join("Games")
+}
+
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;

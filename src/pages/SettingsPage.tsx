@@ -1,9 +1,21 @@
-import { PageTitle, Section, Select, Slider, Switch } from "../components/ui";
+import { backend } from "../backend";
+import { Button, PageTitle, Section, Select, Slider, Switch } from "../components/ui";
+import { errorText, useNotify } from "../state/notifications";
 import { useSettings } from "../state/settings";
 import { filterLabels, sortLabels } from "./LibraryPage";
 
 export function SettingsPage() {
-  const { preferences, setPreferences } = useSettings();
+  const { preferences, setPreferences, defaultGamesDir } = useSettings();
+  const notify = useNotify();
+
+  const pickGamesDir = async () => {
+    try {
+      const gamesDir = await backend.pickGamesDir();
+      if (gamesDir) setPreferences({ gamesDir });
+    } catch (error) {
+      notify(errorText(error));
+    }
+  };
 
   return (
     <div className="flex max-w-3xl flex-col gap-5">
@@ -28,6 +40,20 @@ export function SettingsPage() {
               onChange={(glassTint) => setPreferences({ glassTint })}
             />
           )}
+        </div>
+      </Section>
+      <Section
+        title="Папка для игр"
+        hint="Сюда ставятся новые игры. Уже установленные остаются на месте."
+      >
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="min-w-0 flex-1 break-all select-text">
+            {preferences.gamesDir ?? defaultGamesDir}
+          </span>
+          {preferences.gamesDir && (
+            <Button onClick={() => setPreferences({ gamesDir: null })}>Вернуть обычную</Button>
+          )}
+          <Button onClick={pickGamesDir}>Выбрать</Button>
         </div>
       </Section>
       <Section title="Библиотека" hint="Что показывать при открытии раздела.">

@@ -2,12 +2,12 @@
 
 mod cache;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    api::EpicClient,
+    api::{EpicClient, GameSize},
     error::{Error, Result},
 };
 
@@ -30,27 +30,39 @@ pub struct Game {
     /// Epic's game list does not include it.
     pub playtime_minutes: Option<u32>,
     pub status: InstallStatus,
+    #[serde(default)]
+    pub install_path: Option<PathBuf>,
+    /// Installed by the official launcher, which has to update and remove it.
+    #[serde(default)]
+    pub external: bool,
+    #[serde(default)]
+    pub update_available: bool,
+    /// The newest version, which may differ from the installed one.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// The launcher of another company that installs the game instead.
+    #[serde(default)]
+    pub store: Option<String>,
+    /// Name of the folder to install to; empty in a cache from an older version.
+    #[serde(default)]
+    pub folder_name: String,
     /// An https URL, or a path inside the frontend bundle.
     pub cover: Option<String>,
     pub description: String,
 }
 
 pub struct Library {
-    client: Box<dyn EpicClient>,
+    client: Arc<dyn EpicClient>,
     cache_path: PathBuf,
 }
 
 impl Library {
-    pub fn new(client: Box<dyn EpicClient>, cache_path: PathBuf) -> Self {
+    pub fn new(client: Arc<dyn EpicClient>, cache_path: PathBuf) -> Self {
         Self { client, cache_path }
     }
 
-    pub fn account(&self) -> Option<String> {
-        self.client.account()
-    }
-
-    pub fn login(&self, code: &str) -> Result<String> {
-        self.client.login(code)
+    pub fn client(&self) -> &dyn EpicClient {
+        self.client.as_ref()
     }
 
     /// Also forgets the games, which belong to the account.
@@ -59,32 +71,63 @@ impl Library {
         cache::remove(&self.cache_path)
     }
 
-    /// Games from the last refresh, without network access.
-    pub fn cached(&self) -> Vec<Game> {
-        cache::read(&self.cache_path).unwrap_or_default()
+    /// Games from the last refresh, without network access. What is
+    /// installed is always up to date.
+    pub fn games(&self) -> Vec<Game> {
+        self.with_status(cache::read(&self.cache_path).unwrap_or_default())
     }
 
     /// Asks Epic for the current list. The cache survives a failure.
     pub fn refresh(&self) -> Result<Vec<Game>> {
         let games = self.client.fetch_library()?;
         cache::write(&self.cache_path, &games)?;
-        Ok(games)
+        Ok(self.with_status(games))
+    }
+
+    pub fn game(&self, id: &str) -> Result<Game> {
+        self.games()
+            .into_iter()
+            .find(|game| game.id == id)
+            .ok_or_else(|| Error::GameNotFound(id.to_owned()))
+    }
+
+    pub fn size(&self, id: &str) -> Result<GameSize> {
+        self.client.size(&self.game(id)?.id)
     }
 
     pub fn launch(&self, id: &str) -> Result<()> {
-        let game = self
-            .cached()
-            .into_iter()
-            .find(|game| game.id == id)
-            .ok_or_else(|| Error::GameNotFound(id.to_owned()))?;
-        self.client.launch(&game)
+        self.client.launch(&self.game(id)?.id)
+    }
+
+    fn with_status(&self, mut games: Vec<Game>) -> Vec<Game> {
+        let mut installed = self.client.installed();
+        for game in &mut games {
+            let installation = installed.remove(&game.id);
+            game.status = match installation {
+                Some(_) => InstallStatus::Installed,
+                None => InstallStatus::NotInstalled,
+            };
+            game.size_mb = installation.as_ref().map(|found| found.size_mb);
+            game.external = installation.as_ref().is_some_and(|found| found.external);
+            game.update_available = installation.as_ref().is_some_and(|found| {
+                !found.external
+                    && game
+                        .version
+                        .as_ref()
+                        .is_some_and(|version| *version != found.version)
+            });
+            game.install_path = installation.map(|found| found.path);
+        }
+        games
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
+
     use super::*;
-    use crate::api::MockEpicClient;
+    use crate::api::{InstallOutcome, InstallStep, Installation, MockEpicClient};
 
     struct OfflineClient;
 
@@ -105,7 +148,31 @@ mod tests {
             Err(Error::Epic("offline".into()))
         }
 
-        fn launch(&self, _game: &Game) -> Result<()> {
+        fn installed(&self) -> HashMap<String, Installation> {
+            HashMap::new()
+        }
+
+        fn size(&self, _id: &str) -> Result<GameSize> {
+            Err(Error::Epic("offline".into()))
+        }
+
+        fn install(
+            &self,
+            _id: &str,
+            _folder: &Path,
+            _stop: &AtomicBool,
+            _report: &mut dyn FnMut(InstallStep),
+        ) -> Result<InstallOutcome> {
+            Err(Error::Epic("offline".into()))
+        }
+
+        fn discard_progress(&self, _id: &str) {}
+
+        fn uninstall(&self, _id: &str) -> Result<()> {
+            Ok(())
+        }
+
+        fn launch(&self, _id: &str) -> Result<()> {
             Ok(())
         }
     }
@@ -115,24 +182,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("data").join("library-cache.json");
 
-        let library = Library::new(Box::new(MockEpicClient), path.clone());
-        assert!(library.cached().is_empty());
+        let library = Library::new(Arc::new(MockEpicClient::default()), path.clone());
+        assert!(library.games().is_empty());
         let games = library.refresh().unwrap();
 
-        let offline = Library::new(Box::new(OfflineClient), path);
+        let offline = Library::new(Arc::new(OfflineClient), path);
         assert!(offline.refresh().is_err());
-        assert_eq!(offline.cached(), games);
+        assert_eq!(offline.games(), games);
         offline.launch(&games[0].id).unwrap();
 
         offline.logout().unwrap();
-        assert!(offline.cached().is_empty());
+        assert!(offline.games().is_empty());
         offline.logout().unwrap();
     }
 
     #[test]
     fn unknown_game_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
-        let library = Library::new(Box::new(MockEpicClient), dir.path().join("cache.json"));
+        let library = Library::new(
+            Arc::new(MockEpicClient::default()),
+            dir.path().join("cache.json"),
+        );
         assert!(matches!(
             library.launch("missing"),
             Err(Error::GameNotFound(_))

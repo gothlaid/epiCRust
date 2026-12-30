@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import type { Game, InstallStatus, Preferences, Profile, Settings, Theme } from "../types";
+import type { Download, Game, GameSize, Preferences, Profile, Settings, Theme } from "../types";
 
 export interface Backend {
   /** Name of the signed-in Epic Games account. */
@@ -15,8 +15,22 @@ export interface Backend {
   getLibrary(): Promise<Game[]>;
   /** Asks Epic for the current list, which may take a minute. */
   refreshLibrary(): Promise<Game[]>;
-  /** Set where installing games is simulated, so its results can be stored. */
-  setDemoStatus?(id: string, status: InstallStatus): Promise<void>;
+  getDownloads(): Promise<Download[]>;
+  /** Called with the whole list on every change. Returns a way to stop. */
+  onDownloads(listener: (downloads: Download[]) => void): () => void;
+  /** Called after a game was installed, updated or removed. */
+  onLibraryChange(listener: () => void): () => void;
+  /** Asks Epic, which takes a few seconds. */
+  getGameSize(id: string): Promise<GameSize>;
+  /** Adds the game to the queue. Also updates an installed one. */
+  installGame(id: string): Promise<void>;
+  pauseDownload(id: string): Promise<void>;
+  resumeDownload(id: string): Promise<void>;
+  /** Also deletes what has been downloaded. */
+  cancelDownload(id: string): Promise<void>;
+  uninstallGame(id: string): Promise<void>;
+  /** Resolves to null if the user closed the dialog. */
+  pickGamesDir(): Promise<string | null>;
   launchGame(id: string): Promise<void>;
   getSettings(): Promise<Settings>;
   savePreferences(preferences: Preferences): Promise<void>;

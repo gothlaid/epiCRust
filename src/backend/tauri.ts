@@ -1,5 +1,12 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen, type EventCallback } from "@tauri-apps/api/event";
+import type { Download } from "../types";
 import type { Backend } from ".";
+
+function subscribe<T>(event: string, callback: EventCallback<T>) {
+  const stop = listen(event, callback);
+  return () => void stop.then((unlisten) => unlisten());
+}
 
 export const tauriBackend: Backend = {
   getLibrary: () => invoke("get_library"),
@@ -10,6 +17,16 @@ export const tauriBackend: Backend = {
   login: (code) => invoke("login", { code }),
   logout: () => invoke("logout"),
   launchGame: (id) => invoke("launch_game", { id }),
+  getDownloads: () => invoke("get_downloads"),
+  onDownloads: (listener) => subscribe<Download[]>("downloads", (event) => listener(event.payload)),
+  onLibraryChange: (listener) => subscribe("library", listener),
+  getGameSize: (id) => invoke("get_game_size", { id }),
+  installGame: (id) => invoke("install_game", { id }),
+  pauseDownload: (id) => invoke("pause_download", { id }),
+  resumeDownload: (id) => invoke("resume_download", { id }),
+  cancelDownload: (id) => invoke("cancel_download", { id }),
+  uninstallGame: (id) => invoke("uninstall_game", { id }),
+  pickGamesDir: () => invoke("pick_games_dir"),
   getSettings: () => invoke("get_settings"),
   savePreferences: (preferences) => invoke("save_preferences", { preferences }),
   saveProfile: (profile) => invoke("save_profile", { profile }),

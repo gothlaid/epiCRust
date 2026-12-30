@@ -1,6 +1,16 @@
 const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 1 });
 
-export const formatSize = (megabytes: number) => `${number.format(megabytes / 1000)} ГБ`;
+export const formatSize = (megabytes: number) =>
+  megabytes < 1000 ? `${Math.round(megabytes)} МБ` : `${number.format(megabytes / 1000)} ГБ`;
+
+export const formatSpeed = (megabytes: number) => `${number.format(megabytes)} МБ/с`;
+
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return "меньше минуты";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} мин`;
+  return `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`;
+}
 
 export function formatPlaytime(minutes: number): string {
   if (minutes === 0) return "Ещё не запускалась";

@@ -1,6 +1,7 @@
 import mockLibrary from "../../src-tauri/src/api/mock_library.json";
 import type { Game, InstallStatus, Preferences, Profile, Theme } from "../types";
 import type { Backend } from ".";
+import { createDemoDownloads } from "./demoDownloads";
 
 // Lets the interface be developed in a normal browser. Validation and storage
 // are simplified; the real implementation is in src-tauri.
@@ -43,15 +44,32 @@ const defaultPreferences: Preferences = {
   customCssEnabled: true,
   glassWindow: false,
   glassTint: 65,
+  gamesDir: null,
 };
+
+const demoGames = mockLibrary as (Omit<
+  Game,
+  "installPath" | "external" | "updateAvailable" | "store"
+> & {
+  sizeMb: number;
+})[];
 
 async function getLibrary() {
   const statuses = read<Record<string, InstallStatus>>("statuses", {});
-  return (mockLibrary as Game[]).map((game) => ({
-    ...game,
-    status: statuses[game.id] ?? game.status,
-  }));
+  return demoGames.map((game): Game => {
+    const status = statuses[game.id] ?? game.status;
+    return {
+      ...game,
+      status,
+      installPath: status === "installed" ? `D:\\Games\\${game.title}` : null,
+      external: false,
+      updateAvailable: false,
+      store: null,
+    };
+  });
 }
+
+const sizeMb = (id: string) => demoGames.find((game) => game.id === id)?.sizeMb ?? 0;
 
 export const browserBackend: Backend = {
   getLibrary: async () => (read("account", null) ? getLibrary() : []),
@@ -67,9 +85,11 @@ export const browserBackend: Backend = {
   async logout() {
     write("account", null);
   },
-  async setDemoStatus(id, status) {
-    write("statuses", { ...read("statuses", {}), [id]: status });
-  },
+  ...createDemoDownloads(sizeMb, (id, status) =>
+    write("statuses", { ...read("statuses", {}), [id]: status }),
+  ),
+  getGameSize: async (id) => ({ downloadMb: sizeMb(id) * 0.8, diskMb: sizeMb(id) }),
+  pickGamesDir: async () => "D:\\Games",
   async launchGame() {
     throw "Игру нельзя запустить из браузера";
   },
@@ -80,6 +100,7 @@ export const browserBackend: Backend = {
       theme: read<Theme | null>("theme", null),
       customCss: read("css", ""),
       backgroundsDir: "",
+      defaultGamesDir: "C:\\Users\\Demo\\Games",
     };
   },
   async savePreferences(preferences) {

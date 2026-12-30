@@ -9,15 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { backend } from "../backend";
-import type { Game, InstallStatus } from "../types";
+import type { Download, Game } from "../types";
 import { errorText, useNotify } from "./notifications";
-
-export interface Download {
-  gameId: string;
-  /** 0 to 1. */
-  progress: number;
-  paused: boolean;
-}
 
 interface LibraryContextValue {
   /** Epic Games account name; null when signed out, undefined while loading. */
@@ -28,12 +21,13 @@ interface LibraryContextValue {
   login(code: string): Promise<void>;
   logout(): Promise<void>;
   refresh(): void;
-  /** The first download that is not paused is the active one. */
   downloads: Download[];
-  /** Missing where games cannot be installed yet. */
-  install?(id: string): void;
-  uninstall?(id: string): void;
-  togglePause(id: string): void;
+  /** Installs or updates a game. Problems with any of these are shown to the user. */
+  install(id: string): void;
+  uninstall(id: string): Promise<void>;
+  pause(id: string): void;
+  resume(id: string): void;
+  /** Also deletes what has been downloaded. */
   cancel(id: string): void;
 }
 
@@ -45,12 +39,9 @@ export function useLibrary() {
   return value;
 }
 
-export const activeDownload = (downloads: Download[]) => downloads.find((item) => !item.paused);
-
-// Downloads are only simulated, and only in the browser version.
-const TICK_MS = 500;
-const MOCK_DURATION_MS = 60_000;
-const INITIAL_DOWNLOAD: Download = { gameId: "neon-ferry", progress: 0.37, paused: false };
+/** Only one game is downloaded at a time. */
+export const activeDownload = (downloads: Download[]) =>
+  downloads.find((item) => ["preparing", "downloading", "finishing"].includes(item.stage));
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const notify = useNotify();
@@ -85,10 +76,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         if (!name) return;
         setGames(cached);
         void refresh();
-        const demo = cached.find((game) => game.id === INITIAL_DOWNLOAD.gameId);
-        if (backend.setDemoStatus && demo?.status === "not_installed") {
-          setDownloads([INITIAL_DOWNLOAD]);
-        }
       })
       .catch((error) => {
         if (!mounted) return;
@@ -113,44 +100,48 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     session.current += 1;
     setAccount(null);
     setGames([]);
-    setDownloads([]);
     setRefreshing(false);
   }, []);
 
-  const setStatus = useCallback(
-    async (id: string, status: InstallStatus) => {
-      try {
-        await backend.setDemoStatus?.(id, status);
-        setGames((list) => list.map((game) => (game.id === id ? { ...game, status } : game)));
-      } catch (error) {
-        notify(errorText(error));
-      }
-    },
-    [notify],
-  );
-
-  const activeId = activeDownload(downloads)?.gameId;
   useEffect(() => {
-    if (!activeId) return;
-    const timer = setInterval(() => {
-      setDownloads((list) =>
-        list.map((item) =>
-          item.gameId === activeId
-            ? { ...item, progress: Math.min(1, item.progress + TICK_MS / MOCK_DURATION_MS) }
-            : item,
-        ),
-      );
-    }, TICK_MS);
-    return () => clearInterval(timer);
-  }, [activeId]);
+    // An event is always newer than the answer to the first request.
+    let received = false;
+    const stopDownloads = backend.onDownloads((list) => {
+      received = true;
+      setDownloads(list);
+    });
+    backend
+      .getDownloads()
+      .then((list) => {
+        if (!received) setDownloads(list);
+      })
+      .catch((error) => notify(errorText(error)));
+    const stopLibrary = backend.onLibraryChange(() => {
+      const current = session.current;
+      backend
+        .getLibrary()
+        .then((loaded) => {
+          if (current === session.current) setGames(loaded);
+        })
+        .catch((error) => notify(errorText(error)));
+    });
+    return () => {
+      received = true;
+      stopDownloads();
+      stopLibrary();
+    };
+  }, [notify]);
 
-  const finishedId = downloads.find((item) => item.progress >= 1)?.gameId;
-  useEffect(() => {
-    if (!finishedId) return;
-    void setStatus(finishedId, "installed").then(() =>
-      setDownloads((list) => list.filter((item) => item.gameId !== finishedId)),
-    );
-  }, [finishedId, setStatus]);
+  const actions = useMemo(() => {
+    const report = (action: Promise<void>) => action.catch((error) => notify(errorText(error)));
+    return {
+      install: (id: string) => void report(backend.installGame(id)),
+      uninstall: (id: string) => report(backend.uninstallGame(id)),
+      pause: (id: string) => void report(backend.pauseDownload(id)),
+      resume: (id: string) => void report(backend.resumeDownload(id)),
+      cancel: (id: string) => void report(backend.cancelDownload(id)),
+    };
+  }, [notify]);
 
   const value = useMemo<LibraryContextValue>(
     () => ({
@@ -161,22 +152,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       logout,
       refresh: () => void refresh(),
       downloads,
-      install:
-        backend.setDemoStatus &&
-        ((id) =>
-          setDownloads((list) =>
-            list.some((item) => item.gameId === id)
-              ? list
-              : [...list, { gameId: id, progress: 0, paused: false }],
-          )),
-      uninstall: backend.setDemoStatus && ((id) => void setStatus(id, "not_installed")),
-      togglePause: (id) =>
-        setDownloads((list) =>
-          list.map((item) => (item.gameId === id ? { ...item, paused: !item.paused } : item)),
-        ),
-      cancel: (id) => setDownloads((list) => list.filter((item) => item.gameId !== id)),
+      ...actions,
     }),
-    [account, games, refreshing, login, logout, refresh, downloads, setStatus],
+    [account, games, refreshing, login, logout, refresh, downloads, actions],
   );
 
   return <LibraryContext value={value}>{children}</LibraryContext>;

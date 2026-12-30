@@ -11,8 +11,9 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
-    api::LOGIN_URL,
+    api::{GameSize, LOGIN_URL},
     config::{Preferences, Profile, Settings, Theme},
+    downloads::Download,
     error::{Error, Result},
     library::Game,
     login_window, window, AppState,
@@ -21,7 +22,7 @@ use crate::{
 /// Games from the last refresh, available at once and offline.
 #[tauri::command]
 pub fn get_library(state: State<'_, AppState>) -> Vec<Game> {
-    state.library.cached()
+    state.library.games()
 }
 
 #[tauri::command(async)]
@@ -32,7 +33,7 @@ pub fn refresh_library(state: State<'_, AppState>) -> Result<Vec<Game>> {
 /// Name of the signed-in Epic Games account.
 #[tauri::command]
 pub fn get_account(state: State<'_, AppState>) -> Option<String> {
-    state.library.account()
+    state.library.client().account()
 }
 
 /// Shows Epic's sign-in page in a window and waits for the one-time code.
@@ -53,17 +54,62 @@ pub fn open_login_page(app: AppHandle) -> Result<()> {
 /// Returns the account name.
 #[tauri::command(async)]
 pub fn login(state: State<'_, AppState>, code: String) -> Result<String> {
-    state.library.login(&code)
+    let name = state.library.client().login(&code)?;
+    state.downloads.run_next();
+    Ok(name)
 }
 
 #[tauri::command(async)]
 pub fn logout(state: State<'_, AppState>) -> Result<()> {
+    state.downloads.pause_all()?;
     state.library.logout()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn launch_game(state: State<'_, AppState>, id: String) -> Result<()> {
     state.library.launch(&id)
+}
+
+#[tauri::command(async)]
+pub fn get_game_size(state: State<'_, AppState>, id: String) -> Result<GameSize> {
+    state.library.size(&id)
+}
+
+#[tauri::command]
+pub fn get_downloads(state: State<'_, AppState>) -> Vec<Download> {
+    state.downloads.list()
+}
+
+/// Also updates an installed game. Returns once the game is in the queue.
+#[tauri::command(async)]
+pub fn install_game(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.start(&id, &state.config.games_dir()?)
+}
+
+#[tauri::command]
+pub fn pause_download(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.pause(&id)
+}
+
+#[tauri::command]
+pub fn resume_download(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.resume(&id)
+}
+
+#[tauri::command(async)]
+pub fn cancel_download(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.cancel(&id)
+}
+
+#[tauri::command(async)]
+pub fn uninstall_game(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.uninstall(&id)
+}
+
+/// Returns `None` if the user closed the dialog.
+#[tauri::command]
+pub async fn pick_games_dir(app: AppHandle) -> Result<Option<PathBuf>> {
+    to_path(app.dialog().file().blocking_pick_folder())
 }
 
 #[tauri::command]

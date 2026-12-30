@@ -45,7 +45,7 @@ export function SettingsProvider({
   const [preferences, setPreferences] = useState(initial.preferences);
   const [profile, setProfile] = useState(initial.profile);
   const [customCss, setCustomCss] = useState(initial.customCss);
-  const { backgroundsDir } = initial;
+  const { backgroundsDir, defaultGamesDir } = initial;
 
   const savers = useMemo(() => {
     const onError = (error: unknown) => notify(`Не удалось сохранить: ${errorText(error)}`);
@@ -101,6 +101,7 @@ export function SettingsProvider({
       profile,
       customCss,
       backgroundsDir,
+      defaultGamesDir,
       setTheme(next) {
         setTheme(next);
         savers.theme(next);
@@ -119,7 +120,7 @@ export function SettingsProvider({
         setProfile(next);
       },
     }),
-    [theme, preferences, profile, customCss, backgroundsDir, savers],
+    [theme, preferences, profile, customCss, backgroundsDir, defaultGamesDir, savers],
   );
 
   // A way back when custom CSS has hidden the interface.

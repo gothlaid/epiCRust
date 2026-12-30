@@ -94,7 +94,10 @@ pub async fn pick_background(app: AppHandle, state: State<'_, AppState>) -> Resu
     let source = app
         .dialog()
         .file()
-        .add_filter("PNG, JPEG, WebP, GIF", &["png", "jpg", "jpeg", "webp", "gif"])
+        .add_filter(
+            "PNG, JPEG, WebP, GIF",
+            &["png", "jpg", "jpeg", "webp", "gif"],
+        )
         .blocking_pick_file();
     to_path(source)?
         .map(|path| state.config.add_background(&path))

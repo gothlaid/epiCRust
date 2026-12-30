@@ -45,15 +45,28 @@ const defaultPreferences: Preferences = {
   glassTint: 65,
 };
 
+async function getLibrary() {
+  const statuses = read<Record<string, InstallStatus>>("statuses", {});
+  return (mockLibrary as Game[]).map((game) => ({
+    ...game,
+    status: statuses[game.id] ?? game.status,
+  }));
+}
+
 export const browserBackend: Backend = {
-  async getLibrary() {
-    const statuses = read<Record<string, InstallStatus>>("statuses", {});
-    return (mockLibrary as Game[]).map((game) => ({
-      ...game,
-      status: statuses[game.id] ?? game.status,
-    }));
+  getLibrary: async () => (read("account", null) ? getLibrary() : []),
+  refreshLibrary: getLibrary,
+  getAccount: async () => read<string | null>("account", null),
+  async openLoginPage() {},
+  // Any text signs in to a fictional account.
+  async login() {
+    write("account", "Demo");
+    return "Demo";
   },
-  async setInstallStatus(id, status) {
+  async logout() {
+    write("account", null);
+  },
+  async setDemoStatus(id, status) {
     write("statuses", { ...read("statuses", {}), [id]: status });
   },
   async launchGame() {

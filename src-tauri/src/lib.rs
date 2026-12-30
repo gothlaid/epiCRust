@@ -5,7 +5,7 @@ mod error;
 mod library;
 mod window;
 
-use api::MockEpicClient;
+use api::LegendaryClient;
 use config::ConfigStore;
 use library::Library;
 use tauri::Manager;
@@ -20,19 +20,24 @@ pub struct AppState {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let config = ConfigStore::open(app.path().app_config_dir()?)?;
+            let data_dir = app.path().app_data_dir()?;
             let library = Library::new(
-                // Replace with a legendary-backed client when it exists.
-                Box::new(MockEpicClient),
-                app.path().app_data_dir()?.join("library.json"),
+                Box::new(LegendaryClient::new(data_dir.join("legendary"))?),
+                data_dir.join("library-cache.json"),
             );
             app.manage(AppState { config, library });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_library,
-            commands::set_install_status,
+            commands::refresh_library,
+            commands::get_account,
+            commands::open_login_page,
+            commands::login,
+            commands::logout,
             commands::launch_game,
             commands::get_settings,
             commands::save_preferences,

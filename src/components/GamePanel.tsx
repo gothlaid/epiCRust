@@ -1,9 +1,11 @@
 import { Download, Play } from "lucide-react";
+import { Fragment } from "react";
 import { backend } from "../backend";
 import { formatPercent, formatPlaytime, formatSize } from "../format";
 import { useLibrary } from "../state/library";
 import { errorText, useNotify } from "../state/notifications";
 import type { Game } from "../types";
+import { Cover } from "./Cover";
 import { Modal } from "./Modal";
 import { Button, ProgressBar } from "./ui";
 
@@ -11,6 +13,13 @@ export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
   const notify = useNotify();
   const { downloads, install, uninstall, cancel } = useLibrary();
   const download = downloads.find((item) => item.gameId === game.id);
+
+  const details: [string, string][] = [];
+  if (game.genres.length > 0) details.push(["Жанры", game.genres.join(", ")]);
+  if (game.sizeMb !== null) details.push(["Размер", formatSize(game.sizeMb)]);
+  if (game.playtimeMinutes !== null) {
+    details.push(["Время в игре", formatPlaytime(game.playtimeMinutes)]);
+  }
 
   const play = async () => {
     try {
@@ -24,7 +33,7 @@ export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
 
   return (
     <Modal side labelledBy="game-title" className="ec-game-panel" onClose={onClose}>
-      <img src={game.cover} alt="" className="h-72 w-full object-cover" />
+      <Cover game={game} className="h-72 w-full object-cover" />
       <div className="flex flex-col gap-5 p-6">
         <div>
           <h2 id="game-title" className="text-xl font-bold">
@@ -47,25 +56,34 @@ export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
               <Play size={16} aria-hidden />
               Играть
             </Button>
-            <Button onClick={() => uninstall(game.id)}>Удалить</Button>
+            {uninstall && <Button onClick={() => uninstall(game.id)}>Удалить</Button>}
           </div>
-        ) : (
+        ) : install ? (
           <Button variant="primary" onClick={() => install(game.id)}>
             <Download size={16} aria-hidden />
-            Установить, {formatSize(game.sizeMb)}
+            Установить{game.sizeMb !== null && `, ${formatSize(game.sizeMb)}`}
           </Button>
+        ) : (
+          <p className="text-sm text-muted">
+            Не установлена. Установка из epiCRust ещё не готова, пока используйте Epic Games
+            Launcher.
+          </p>
         )}
 
-        <p className="text-sm leading-relaxed select-text">{game.description}</p>
+        {game.description && (
+          <p className="text-sm leading-relaxed select-text">{game.description}</p>
+        )}
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-line pt-5 text-sm">
-          <dt className="text-muted">Жанры</dt>
-          <dd>{game.genres.join(", ")}</dd>
-          <dt className="text-muted">Размер</dt>
-          <dd>{formatSize(game.sizeMb)}</dd>
-          <dt className="text-muted">Время в игре</dt>
-          <dd>{formatPlaytime(game.playtimeMinutes)}</dd>
-        </dl>
+        {details.length > 0 && (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-line pt-5 text-sm">
+            {details.map(([label, value]) => (
+              <Fragment key={label}>
+                <dt className="text-muted">{label}</dt>
+                <dd>{value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
       </div>
     </Modal>
   );

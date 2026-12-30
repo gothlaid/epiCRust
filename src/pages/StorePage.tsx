@@ -5,8 +5,8 @@ export function StorePage() {
     <>
       <PageTitle>Магазин</PageTitle>
       <p className="mt-3 max-w-prose text-muted">
-        Раздел появится после подключения к Epic Games. Пока можно пользоваться играми из
-        библиотеки.
+        Этот раздел ещё не готов. Покупайте игры на сайте Epic Games: после обновления они появятся
+        в библиотеке.
       </p>
     </>
   );

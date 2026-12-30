@@ -1,8 +1,10 @@
+import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GameCard } from "../components/GameCard";
 import { GamePanel } from "../components/GamePanel";
+import { SignIn } from "../components/SignIn";
 import { TopBarItem } from "../components/TopBar";
-import { PageTitle, Select } from "../components/ui";
+import { Button, PageTitle, Select } from "../components/ui";
 import { useLibrary } from "../state/library";
 import { useSettings } from "../state/settings";
 import type { Game, LibraryFilter, LibrarySort } from "../types";
@@ -19,26 +21,32 @@ export const sortLabels: Record<LibrarySort, string> = {
 
 const compare: Record<LibrarySort, (a: Game, b: Game) => number> = {
   title: (a, b) => a.title.localeCompare(b.title),
-  playtime: (a, b) => b.playtimeMinutes - a.playtimeMinutes,
+  playtime: (a, b) => (b.playtimeMinutes ?? 0) - (a.playtimeMinutes ?? 0),
 };
 
 export function LibraryPage() {
-  const { games, downloads } = useLibrary();
+  const { account, games, refreshing, refresh, downloads } = useLibrary();
   const { preferences } = useSettings();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(preferences.defaultFilter);
   const [sort, setSort] = useState(preferences.defaultSort);
   const [openId, setOpenId] = useState<string | null>(null);
 
+  // Epic does not report play time, so there may be nothing to sort by.
+  const hasPlaytime = games.some((game) => game.playtimeMinutes !== null);
+
   const visible = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return (games ?? [])
+    return games
       .filter((game) => filter === "all" || game.status === "installed")
       .filter((game) => game.title.toLowerCase().includes(text))
-      .sort(compare[sort]);
-  }, [games, query, filter, sort]);
+      .sort(compare[hasPlaytime ? sort : "title"]);
+  }, [games, query, filter, sort, hasPlaytime]);
 
-  const openGame = games?.find((game) => game.id === openId);
+  const openGame = games.find((game) => game.id === openId);
+
+  if (account === undefined) return <PageTitle>Библиотека</PageTitle>;
+  if (account === null) return <SignIn />;
 
   return (
     <>
@@ -75,7 +83,12 @@ export function LibraryPage() {
             </button>
           ))}
         </div>
-        <Select label="Сортировка" value={sort} options={sortLabels} onChange={setSort} />
+        {hasPlaytime && (
+          <Select label="Сортировка" value={sort} options={sortLabels} onChange={setSort} />
+        )}
+        <Button aria-label="Обновить библиотеку" disabled={refreshing} onClick={refresh}>
+          <RefreshCw size={16} aria-hidden className={refreshing ? "animate-spin" : ""} />
+        </Button>
       </div>
 
       <div className="ec-grid grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-4">
@@ -88,9 +101,13 @@ export function LibraryPage() {
           />
         ))}
       </div>
-      {games && visible.length === 0 && (
-        <p className="py-16 text-center text-muted">
-          {query.trim() ? `Ничего не нашлось по запросу «${query.trim()}»` : "Здесь пока нет игр"}
+      {visible.length === 0 && (
+        <p role="status" className="py-16 text-center text-muted">
+          {games.length === 0 && refreshing
+            ? "Загружаем ваши игры. В первый раз это может занять около минуты."
+            : query.trim()
+              ? `Ничего не нашлось по запросу «${query.trim()}»`
+              : "Здесь пока нет игр"}
         </p>
       )}
 

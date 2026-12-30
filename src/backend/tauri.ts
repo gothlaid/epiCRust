@@ -3,7 +3,11 @@ import type { Backend } from ".";
 
 export const tauriBackend: Backend = {
   getLibrary: () => invoke("get_library"),
-  setInstallStatus: (id, status) => invoke("set_install_status", { id, status }),
+  refreshLibrary: () => invoke("refresh_library"),
+  getAccount: () => invoke("get_account"),
+  openLoginPage: () => invoke("open_login_page"),
+  login: (code) => invoke("login", { code }),
+  logout: () => invoke("logout"),
   launchGame: (id) => invoke("launch_game", { id }),
   getSettings: () => invoke("get_settings"),
   savePreferences: (preferences) => invoke("save_preferences", { preferences }),

@@ -1,8 +1,8 @@
-//! The user's games: data types, install statuses and the local cache.
+//! The user's games: data types and the local cache.
 
 mod cache;
 
-use std::{path::PathBuf, sync::Mutex};
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -25,73 +25,59 @@ pub struct Game {
     pub title: String,
     pub developer: String,
     pub genres: Vec<String>,
-    pub size_mb: u32,
-    pub playtime_minutes: u32,
+    /// Known only for installed games.
+    pub size_mb: Option<u32>,
+    /// Epic's game list does not include it.
+    pub playtime_minutes: Option<u32>,
     pub status: InstallStatus,
-    /// Path inside the frontend bundle or an https URL.
-    pub cover: String,
+    /// An https URL, or a path inside the frontend bundle.
+    pub cover: Option<String>,
     pub description: String,
 }
 
 pub struct Library {
     client: Box<dyn EpicClient>,
     cache_path: PathBuf,
-    /// Serialises read-modify-write access to the cache file.
-    lock: Mutex<()>,
 }
 
 impl Library {
     pub fn new(client: Box<dyn EpicClient>, cache_path: PathBuf) -> Self {
-        Self {
-            client,
-            cache_path,
-            lock: Mutex::new(()),
-        }
+        Self { client, cache_path }
     }
 
-    /// Fetches the library and keeps locally known install statuses.
-    /// Falls back to the cache when the client is unavailable.
-    pub fn games(&self) -> Result<Vec<Game>> {
-        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        self.refresh()
+    pub fn account(&self) -> Option<String> {
+        self.client.account()
     }
 
-    pub fn set_status(&self, id: &str, status: InstallStatus) -> Result<()> {
-        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut games = self.refresh()?;
-        let game = games
-            .iter_mut()
-            .find(|game| game.id == id)
-            .ok_or_else(|| Error::GameNotFound(id.to_owned()))?;
-        game.status = status;
-        cache::write(&self.cache_path, &games)
+    pub fn login(&self, code: &str) -> Result<String> {
+        self.client.login(code)
+    }
+
+    /// Also forgets the games, which belong to the account.
+    pub fn logout(&self) -> Result<()> {
+        self.client.logout()?;
+        cache::remove(&self.cache_path)
+    }
+
+    /// Games from the last refresh, without network access.
+    pub fn cached(&self) -> Vec<Game> {
+        cache::read(&self.cache_path).unwrap_or_default()
+    }
+
+    /// Asks Epic for the current list. The cache survives a failure.
+    pub fn refresh(&self) -> Result<Vec<Game>> {
+        let games = self.client.fetch_library()?;
+        cache::write(&self.cache_path, &games)?;
+        Ok(games)
     }
 
     pub fn launch(&self, id: &str) -> Result<()> {
         let game = self
-            .games()?
+            .cached()
             .into_iter()
             .find(|game| game.id == id)
             .ok_or_else(|| Error::GameNotFound(id.to_owned()))?;
         self.client.launch(&game)
-    }
-
-    fn refresh(&self) -> Result<Vec<Game>> {
-        let cached = cache::read(&self.cache_path);
-        let mut games = match self.client.fetch_library() {
-            Ok(games) => games,
-            Err(error) => return cached.ok_or(error),
-        };
-        for game in &mut games {
-            let known = cached.iter().flatten().find(|known| known.id == game.id);
-            if let Some(known) = known {
-                game.status = known.status;
-            }
-        }
-        if cached.as_ref() != Some(&games) {
-            cache::write(&self.cache_path, &games)?;
-        }
-        Ok(games)
     }
 }
 
@@ -103,8 +89,20 @@ mod tests {
     struct OfflineClient;
 
     impl EpicClient for OfflineClient {
+        fn account(&self) -> Option<String> {
+            None
+        }
+
+        fn login(&self, _code: &str) -> Result<String> {
+            Err(Error::Epic("offline".into()))
+        }
+
+        fn logout(&self) -> Result<()> {
+            Ok(())
+        }
+
         fn fetch_library(&self) -> Result<Vec<Game>> {
-            Err(Error::NotSupported("offline".into()))
+            Err(Error::Epic("offline".into()))
         }
 
         fn launch(&self, _game: &Game) -> Result<()> {
@@ -113,33 +111,30 @@ mod tests {
     }
 
     #[test]
-    fn status_survives_restart_and_offline_mode() {
+    fn games_stay_available_offline_until_logout() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("data").join("library.json");
-        let status_of = |library: &Library| {
-            let games = library.games().unwrap();
-            games.iter().find(|g| g.id == "neon-ferry").unwrap().status
-        };
+        let path = dir.path().join("data").join("library-cache.json");
 
         let library = Library::new(Box::new(MockEpicClient), path.clone());
-        assert_eq!(status_of(&library), InstallStatus::NotInstalled);
-        library
-            .set_status("neon-ferry", InstallStatus::Installed)
-            .unwrap();
-
-        let restarted = Library::new(Box::new(MockEpicClient), path.clone());
-        assert_eq!(status_of(&restarted), InstallStatus::Installed);
+        assert!(library.cached().is_empty());
+        let games = library.refresh().unwrap();
 
         let offline = Library::new(Box::new(OfflineClient), path);
-        assert_eq!(status_of(&offline), InstallStatus::Installed);
+        assert!(offline.refresh().is_err());
+        assert_eq!(offline.cached(), games);
+        offline.launch(&games[0].id).unwrap();
+
+        offline.logout().unwrap();
+        assert!(offline.cached().is_empty());
+        offline.logout().unwrap();
     }
 
     #[test]
     fn unknown_game_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
-        let library = Library::new(Box::new(MockEpicClient), dir.path().join("library.json"));
+        let library = Library::new(Box::new(MockEpicClient), dir.path().join("cache.json"));
         assert!(matches!(
-            library.set_status("missing", InstallStatus::Installed),
+            library.launch("missing"),
             Err(Error::GameNotFound(_))
         ));
     }

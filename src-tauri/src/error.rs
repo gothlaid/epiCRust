@@ -17,6 +17,10 @@ pub enum Error {
     InvalidProfile(String),
     #[error("Не удалось изменить окно: {0}")]
     Window(#[from] tauri::Error),
+    #[error("Epic Games: {0}")]
+    Epic(String),
+    #[error("Не удалось открыть браузер: {0}")]
+    Browser(#[from] tauri_plugin_opener::Error),
     #[error("Игра не найдена: {0}")]
     GameNotFound(String),
     #[error("{0}")]

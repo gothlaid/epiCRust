@@ -2,8 +2,19 @@ import { isTauri } from "@tauri-apps/api/core";
 import type { Game, InstallStatus, Preferences, Profile, Settings, Theme } from "../types";
 
 export interface Backend {
+  /** Name of the signed-in Epic Games account. */
+  getAccount(): Promise<string | null>;
+  /** Opens Epic's sign-in page in the user's browser. */
+  openLoginPage(): Promise<void>;
+  /** Takes the text of the page shown after signing in; resolves to the name. */
+  login(code: string): Promise<string>;
+  logout(): Promise<void>;
+  /** Games from the last refresh, available at once and offline. */
   getLibrary(): Promise<Game[]>;
-  setInstallStatus(id: string, status: InstallStatus): Promise<void>;
+  /** Asks Epic for the current list, which may take a minute. */
+  refreshLibrary(): Promise<Game[]>;
+  /** Set where installing games is simulated, so its results can be stored. */
+  setDemoStatus?(id: string, status: InstallStatus): Promise<void>;
   launchGame(id: string): Promise<void>;
   getSettings(): Promise<Settings>;
   savePreferences(preferences: Preferences): Promise<void>;

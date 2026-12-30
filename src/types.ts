@@ -7,10 +7,11 @@ export interface Game {
   title: string;
   developer: string;
   genres: string[];
-  sizeMb: number;
-  playtimeMinutes: number;
+  /** null if unknown: Epic reports it only for installed games. */
+  sizeMb: number | null;
+  playtimeMinutes: number | null;
   status: InstallStatus;
-  cover: string;
+  cover: string | null;
   description: string;
 }
 

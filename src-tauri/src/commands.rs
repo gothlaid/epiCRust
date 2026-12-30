@@ -1,33 +1,57 @@
 //! Commands callable from the frontend. They only translate between the UI
 //! and the modules that do the work.
 //!
-//! Commands that open a file dialog are async, which moves them off the main
-//! thread: a blocking dialog there would freeze the app.
+//! Commands that open a file dialog or run legendary are async, which moves
+//! them off the main thread: waiting there would freeze the app.
 
 use std::path::PathBuf;
 
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::{DialogExt, FilePath};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::{
+    api::LOGIN_URL,
     config::{Preferences, Profile, Settings, Theme},
     error::{Error, Result},
-    library::{Game, InstallStatus},
+    library::Game,
     window, AppState,
 };
 
+/// Games from the last refresh, available at once and offline.
 #[tauri::command]
-pub fn get_library(state: State<'_, AppState>) -> Result<Vec<Game>> {
-    state.library.games()
+pub fn get_library(state: State<'_, AppState>) -> Vec<Game> {
+    state.library.cached()
 }
 
+#[tauri::command(async)]
+pub fn refresh_library(state: State<'_, AppState>) -> Result<Vec<Game>> {
+    state.library.refresh()
+}
+
+/// Name of the signed-in Epic Games account.
 #[tauri::command]
-pub fn set_install_status(
-    state: State<'_, AppState>,
-    id: String,
-    status: InstallStatus,
-) -> Result<()> {
-    state.library.set_status(&id, status)
+pub fn get_account(state: State<'_, AppState>) -> Option<String> {
+    state.library.account()
+}
+
+/// Opens Epic's sign-in page in the user's browser, so the password is never
+/// typed into this app.
+#[tauri::command]
+pub fn open_login_page(app: AppHandle) -> Result<()> {
+    app.opener().open_url(LOGIN_URL, None::<&str>)?;
+    Ok(())
+}
+
+/// Returns the account name.
+#[tauri::command(async)]
+pub fn login(state: State<'_, AppState>, code: String) -> Result<String> {
+    state.library.login(&code)
+}
+
+#[tauri::command(async)]
+pub fn logout(state: State<'_, AppState>) -> Result<()> {
+    state.library.logout()
 }
 
 #[tauri::command]

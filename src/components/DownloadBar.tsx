@@ -5,7 +5,7 @@ import { ProgressBar } from "./ui";
 export function DownloadBar({ onOpen }: { onOpen(): void }) {
   const { games, downloads } = useLibrary();
   const active = activeDownload(downloads);
-  const title = games?.find((game) => game.id === active?.gameId)?.title;
+  const title = games.find((game) => game.id === active?.gameId)?.title;
   const waiting = downloads.length - (active ? 1 : 0);
 
   return (

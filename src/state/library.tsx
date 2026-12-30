@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -19,12 +20,19 @@ export interface Download {
 }
 
 interface LibraryContextValue {
-  /** null while loading. */
-  games: Game[] | null;
+  /** Epic Games account name; null when signed out, undefined while loading. */
+  account: string | null | undefined;
+  games: Game[];
+  refreshing: boolean;
+  /** Rejects if Epic does not accept the code. */
+  login(code: string): Promise<void>;
+  logout(): Promise<void>;
+  refresh(): void;
   /** The first download that is not paused is the active one. */
   downloads: Download[];
-  install(id: string): void;
-  uninstall(id: string): void;
+  /** Missing where games cannot be installed yet. */
+  install?(id: string): void;
+  uninstall?(id: string): void;
   togglePause(id: string): void;
   cancel(id: string): void;
 }
@@ -39,43 +47,81 @@ export function useLibrary() {
 
 export const activeDownload = (downloads: Download[]) => downloads.find((item) => !item.paused);
 
-// Downloads are simulated until the Epic Games client exists.
+// Downloads are only simulated, and only in the browser version.
 const TICK_MS = 500;
 const MOCK_DURATION_MS = 60_000;
 const INITIAL_DOWNLOAD: Download = { gameId: "neon-ferry", progress: 0.37, paused: false };
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const notify = useNotify();
-  const [games, setGames] = useState<Game[] | null>(null);
+  const [account, setAccount] = useState<string | null>();
+  const [games, setGames] = useState<Game[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [downloads, setDownloads] = useState<Download[]>([]);
+  // Results that arrive after signing out belong to nobody.
+  const session = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const current = session.current;
+    setRefreshing(true);
+    try {
+      const loaded = await backend.refreshLibrary();
+      if (current === session.current) setGames(loaded);
+    } catch (error) {
+      if (current === session.current) {
+        notify(`Не удалось обновить библиотеку. ${errorText(error)}`);
+      }
+    } finally {
+      if (current === session.current) setRefreshing(false);
+    }
+  }, [notify]);
 
   useEffect(() => {
-    let current = true;
-    backend
-      .getLibrary()
-      .then((loaded) => {
-        if (!current) return;
-        setGames(loaded);
-        const game = loaded.find((item) => item.id === INITIAL_DOWNLOAD.gameId);
-        if (game?.status === "not_installed") setDownloads([INITIAL_DOWNLOAD]);
+    let mounted = true;
+    Promise.all([backend.getAccount(), backend.getLibrary()])
+      .then(([name, cached]) => {
+        if (!mounted) return;
+        setAccount(name);
+        if (!name) return;
+        setGames(cached);
+        void refresh();
+        const demo = cached.find((game) => game.id === INITIAL_DOWNLOAD.gameId);
+        if (backend.setDemoStatus && demo?.status === "not_installed") {
+          setDownloads([INITIAL_DOWNLOAD]);
+        }
       })
       .catch((error) => {
-        if (!current) return;
-        setGames([]);
-        notify(`Не удалось загрузить библиотеку: ${errorText(error)}`);
+        if (!mounted) return;
+        setAccount(null);
+        notify(`Не удалось загрузить библиотеку. ${errorText(error)}`);
       });
     return () => {
-      current = false;
+      mounted = false;
     };
-  }, [notify]);
+  }, [notify, refresh]);
+
+  const login = useCallback(
+    async (code: string) => {
+      setAccount(await backend.login(code));
+      void refresh();
+    },
+    [refresh],
+  );
+
+  const logout = useCallback(async () => {
+    await backend.logout();
+    session.current += 1;
+    setAccount(null);
+    setGames([]);
+    setDownloads([]);
+    setRefreshing(false);
+  }, []);
 
   const setStatus = useCallback(
     async (id: string, status: InstallStatus) => {
       try {
-        await backend.setInstallStatus(id, status);
-        setGames(
-          (list) => list && list.map((game) => (game.id === id ? { ...game, status } : game)),
-        );
+        await backend.setDemoStatus?.(id, status);
+        setGames((list) => list.map((game) => (game.id === id ? { ...game, status } : game)));
       } catch (error) {
         notify(errorText(error));
       }
@@ -108,22 +154,29 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<LibraryContextValue>(
     () => ({
+      account,
       games,
+      refreshing,
+      login,
+      logout,
+      refresh: () => void refresh(),
       downloads,
-      install: (id) =>
-        setDownloads((list) =>
-          list.some((item) => item.gameId === id)
-            ? list
-            : [...list, { gameId: id, progress: 0, paused: false }],
-        ),
-      uninstall: (id) => void setStatus(id, "not_installed"),
+      install:
+        backend.setDemoStatus &&
+        ((id) =>
+          setDownloads((list) =>
+            list.some((item) => item.gameId === id)
+              ? list
+              : [...list, { gameId: id, progress: 0, paused: false }],
+          )),
+      uninstall: backend.setDemoStatus && ((id) => void setStatus(id, "not_installed")),
       togglePause: (id) =>
         setDownloads((list) =>
           list.map((item) => (item.gameId === id ? { ...item, paused: !item.paused } : item)),
         ),
       cancel: (id) => setDownloads((list) => list.filter((item) => item.gameId !== id)),
     }),
-    [games, downloads, setStatus],
+    [account, games, refreshing, login, logout, refresh, downloads, setStatus],
   );
 
   return <LibraryContext value={value}>{children}</LibraryContext>;

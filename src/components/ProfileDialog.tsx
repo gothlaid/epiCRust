@@ -4,6 +4,7 @@ import { errorText } from "../state/notifications";
 import { useSettings } from "../state/settings";
 import { Avatar } from "./Avatar";
 import { AvatarEditor } from "./AvatarEditor";
+import { EpicAccount } from "./EpicAccount";
 import { Modal } from "./Modal";
 import { Button } from "./ui";
 
@@ -95,6 +96,7 @@ export function ProfileDialog({ onClose }: { onClose(): void }) {
             </Button>
           </form>
         )}
+        {!image && <EpicAccount />}
         {error && (
           <p role="alert" className="text-sm">
             {error}

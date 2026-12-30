@@ -45,11 +45,12 @@ const defaultPreferences: Preferences = {
   glassWindow: false,
   glassTint: 65,
   gamesDir: null,
+  syncSaves: true,
 };
 
 const demoGames = mockLibrary as (Omit<
   Game,
-  "installPath" | "external" | "updateAvailable" | "store"
+  "installPath" | "external" | "updateAvailable" | "cloudSaves" | "store"
 > & {
   sizeMb: number;
 })[];
@@ -64,6 +65,7 @@ async function getLibrary() {
       installPath: status === "installed" ? `D:\\Games\\${game.title}` : null,
       external: false,
       updateAvailable: false,
+      cloudSaves: true,
       store: null,
     };
   });
@@ -93,6 +95,10 @@ export const browserBackend: Backend = {
   async launchGame() {
     throw "Игру нельзя запустить из браузера";
   },
+  getPlaying: async () => [],
+  onPlaying: () => () => {},
+  syncSaves: async () => ({ kind: "same" }),
+  onSavesSynced: () => () => {},
   async getSettings() {
     return {
       preferences: { ...defaultPreferences, ...read("preferences", {}) },

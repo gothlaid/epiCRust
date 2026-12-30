@@ -11,12 +11,14 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
-    api::{GameSize, LOGIN_URL},
+    api::{GameSize, SaveSide, LOGIN_URL},
     config::{Preferences, Profile, Settings, Theme},
     downloads::Download,
     error::{Error, Result},
     library::Game,
-    login_window, window, AppState,
+    login_window,
+    saves::SyncResult,
+    window, AppState,
 };
 
 /// Games from the last refresh, available at once and offline.
@@ -67,7 +69,25 @@ pub fn logout(state: State<'_, AppState>) -> Result<()> {
 
 #[tauri::command(async)]
 pub fn launch_game(state: State<'_, AppState>, id: String) -> Result<()> {
-    state.library.launch(&id)
+    let sync_after = state.config.preferences()?.sync_saves;
+    state.sessions.launch(&id, sync_after)
+}
+
+/// Ids of the games that are running.
+#[tauri::command]
+pub fn get_playing(state: State<'_, AppState>) -> Vec<String> {
+    state.sessions.playing()
+}
+
+/// `keep` is the user's answer to a conflict.
+#[tauri::command(async)]
+pub fn sync_saves(
+    state: State<'_, AppState>,
+    id: String,
+    keep: Option<SaveSide>,
+) -> Result<SyncResult> {
+    state.sessions.check_closed(&id)?;
+    state.sessions.saves().sync(&id, keep)
 }
 
 #[tauri::command(async)]
@@ -83,6 +103,7 @@ pub fn get_downloads(state: State<'_, AppState>) -> Vec<Download> {
 /// Also updates an installed game. Returns once the game is in the queue.
 #[tauri::command(async)]
 pub fn install_game(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.sessions.check_closed(&id)?;
     state.downloads.start(&id, &state.config.games_dir()?)
 }
 
@@ -103,6 +124,7 @@ pub fn cancel_download(state: State<'_, AppState>, id: String) -> Result<()> {
 
 #[tauri::command(async)]
 pub fn uninstall_game(state: State<'_, AppState>, id: String) -> Result<()> {
+    state.sessions.check_closed(&id)?;
     state.downloads.uninstall(&id)
 }
 

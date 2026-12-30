@@ -33,8 +33,23 @@ pub struct ProcessGroup {
 impl ProcessGroup {
     pub fn spawn(mut command: Command) -> io::Result<Self> {
         hide_console(&mut command);
-        let (child, group) = platform::spawn(command)?;
+        let (child, group) = platform::spawn(command, true)?;
         Ok(Self { child, group })
+    }
+
+    /// For games: they stay open when the launcher closes.
+    pub fn spawn_independent(mut command: Command) -> io::Result<Self> {
+        hide_console(&mut command);
+        let (child, group) = platform::spawn(command, false)?;
+        Ok(Self { child, group })
+    }
+
+    /// Waits for every process of the group, not only for the first one.
+    pub fn wait_for_all(mut self) {
+        let _ = self.child.wait();
+        while !self.group.is_empty() {
+            thread::sleep(Duration::from_secs(1));
+        }
     }
 
     pub fn wait(&mut self) -> io::Result<ExitStatus> {
@@ -69,10 +84,12 @@ mod platform {
 
     pub struct Group(Option<Job>);
 
-    pub fn spawn(mut command: Command) -> io::Result<(Child, Group)> {
-        // Windows also ends the job if the launcher itself crashes.
+    pub fn spawn(mut command: Command, kill_on_close: bool) -> io::Result<(Child, Group)> {
         let mut limits = ExtendedLimitInfo::new();
-        limits.limit_kill_on_job_close();
+        if kill_on_close {
+            // Windows also ends the job if the launcher itself crashes.
+            limits.limit_kill_on_job_close();
+        }
         let job = Job::create_with_limit_info(&limits).map_err(io::Error::other)?;
         let mut child = command.spawn()?;
         if let Err(error) = job.assign_process(child.as_raw_handle() as isize) {
@@ -83,9 +100,17 @@ mod platform {
     }
 
     impl Group {
-        pub fn interrupt(&self, outer: u32) {
+        fn ids(&self) -> Vec<usize> {
             let ids = self.0.as_ref().map(Job::query_process_id_list);
-            for id in ids.and_then(|ids| ids.ok()).unwrap_or_default() {
+            ids.and_then(|ids| ids.ok()).unwrap_or_default()
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.ids().is_empty()
+        }
+
+        pub fn interrupt(&self, outer: u32) {
+            for id in self.ids() {
                 if id as u32 != outer {
                     terminate(id as u32);
                 }
@@ -118,13 +143,18 @@ mod platform {
 
     pub struct Group(i32);
 
-    pub fn spawn(mut command: Command) -> io::Result<(Child, Group)> {
+    pub fn spawn(mut command: Command, _kill_on_close: bool) -> io::Result<(Child, Group)> {
         let child = command.process_group(0).spawn()?;
         let group = Group(child.id() as i32);
         Ok((child, group))
     }
 
     impl Group {
+        pub fn is_empty(&self) -> bool {
+            // SAFETY: signal 0 only checks that the group exists.
+            unsafe { libc::killpg(self.0, 0) != 0 }
+        }
+
         /// Same as Ctrl+C in a terminal, which legendary handles itself.
         pub fn interrupt(&self, _outer: u32) {
             self.signal(libc::SIGINT);

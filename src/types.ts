@@ -15,6 +15,8 @@ export interface Game {
   /** Installed by the official launcher, which has to update and remove it. */
   external: boolean;
   updateAvailable: boolean;
+  /** Epic keeps the saves of this game. */
+  cloudSaves: boolean;
   /** The launcher of another company that installs the game instead. */
   store: string | null;
   cover: string | null;
@@ -24,6 +26,20 @@ export interface Game {
 export interface GameSize {
   downloadMb: number;
   diskMb: number;
+}
+
+export type SaveSide = "local" | "cloud";
+
+export type SyncResult =
+  | { kind: "empty" | "same" | "downloaded" | "uploaded" }
+  /** Both sides have changed. Times are in seconds since 1970. */
+  | { kind: "conflict"; localTime: number; cloudTime: number };
+
+/** How syncing the saves went after a game was closed. */
+export interface AfterGame {
+  gameId: string;
+  result: SyncResult | null;
+  error: string | null;
 }
 
 export type DownloadStage =
@@ -81,6 +97,7 @@ export interface Preferences {
   glassTint: number;
   /** null for the default folder. */
   gamesDir: string | null;
+  syncSaves: boolean;
 }
 
 export interface Profile {

@@ -21,7 +21,7 @@ use super::{
     install_log::{self, Line},
     installed::{self, megabytes, Installation},
     process::{hide_console, ProcessGroup},
-    EpicClient, GameSize, InstallOutcome, InstallStep,
+    save_log, EpicClient, GameSize, InstallOutcome, InstallStep, SaveSide, SaveState, WaitForExit,
 };
 use crate::{
     error::{Error, Result},
@@ -61,16 +61,46 @@ impl LegendaryClient {
     }
 
     fn run(&self, args: &[&str]) -> Result<Vec<u8>> {
+        self.run_logged(args).map(|(output, _)| output)
+    }
+
+    /// Also returns the log, for commands that only report there.
+    fn run_logged(&self, args: &[&str]) -> Result<(Vec<u8>, String)> {
         let mut command = self.command(args);
         hide_console(&mut command);
         let output = command.output().map_err(cannot_start)?;
+        let log = String::from_utf8_lossy(&output.stderr).into_owned();
         if output.status.success() {
-            Ok(output.stdout)
+            Ok((output.stdout, log))
         } else {
-            Err(Error::Epic(last_error(&String::from_utf8_lossy(
-                &output.stderr,
-            ))))
+            Err(Error::Epic(last_error(&log)))
         }
+    }
+
+    /// Adds a game of the official launcher to legendary's list, which is all
+    /// that legendary works with. Reads the files and does not change them.
+    fn adopt(&self, id: &str) -> Result<()> {
+        let record = self.record(id);
+        if let Some(external) = installed::by_epic().remove(id) {
+            if record
+                .as_ref()
+                .is_none_or(|game| game.path != external.path)
+            {
+                if record.is_some() {
+                    self.forget(id)?;
+                }
+                let path = external.path.to_string_lossy();
+                self.run(&["-y", "import", "--skip-dlcs", id, &path])?;
+            }
+        }
+        match self.record(id) {
+            Some(_) => Ok(()),
+            None => Err(Error::Epic("игра не установлена".to_owned())),
+        }
+    }
+
+    fn user(&self) -> Option<User> {
+        serde_json::from_slice(&fs::read(self.config_dir.join("user.json")).ok()?).ok()
     }
 
     fn record(&self, id: &str) -> Option<Installation> {
@@ -206,9 +236,7 @@ fn send_lines(source: impl Read + Send + 'static, sender: Sender<String>) {
 impl EpicClient for LegendaryClient {
     fn account(&self) -> Option<String> {
         // Reading the file is instant, while starting legendary takes seconds.
-        let user: User =
-            serde_json::from_slice(&fs::read(self.config_dir.join("user.json")).ok()?).ok()?;
-        Some(user.display_name)
+        self.user().map(|user| user.display_name)
     }
 
     fn login(&self, code: &str) -> Result<String> {
@@ -308,38 +336,63 @@ impl EpicClient for LegendaryClient {
         }
     }
 
-    fn launch(&self, id: &str) -> Result<()> {
-        let record = self.record(id);
-        if let Some(external) = installed::by_epic().remove(id) {
-            // legendary only starts games from its own list. Importing reads
-            // the files of the game and does not change them.
-            if record
-                .as_ref()
-                .is_none_or(|game| game.path != external.path)
-            {
-                if record.is_some() {
-                    self.forget(id)?;
-                }
-                let path = external.path.to_string_lossy();
-                self.run(&["-y", "import", "--skip-dlcs", id, &path])?;
-            }
-        }
-        if self.record(id).is_none() {
-            return Err(Error::Epic("игра не установлена".to_owned()));
-        }
-
+    fn launch(&self, id: &str) -> Result<WaitForExit> {
+        self.adopt(id)?;
         // The game may inherit the output, so a pipe could stay open until
         // the user quits it.
         let log_path = self.config_dir.join("launch.log");
         let log = File::create(&log_path)?;
         let mut command = self.command(&["launch", id]);
         command.stdout(Stdio::null()).stderr(log);
-        hide_console(&mut command);
-        if command.status().map_err(cannot_start)?.success() {
-            return Ok(());
+        // The game becomes part of the group, which shows when it is closed.
+        let mut process = ProcessGroup::spawn_independent(command).map_err(cannot_start)?;
+        if process.wait()?.success() {
+            return Ok(Box::new(|| process.wait_for_all()));
         }
         let log = fs::read(&log_path)?;
         Err(Error::Epic(last_error(&String::from_utf8_lossy(&log))))
+    }
+
+    fn check_saves(&self, id: &str) -> Result<SaveState> {
+        self.adopt(id)?;
+        let user = self
+            .user()
+            .ok_or_else(|| Error::Epic("сначала войдите в аккаунт".to_owned()))?;
+        // With both directions off legendary only compares. The first time it
+        // also works out the folder and stores it in its list.
+        let (_, log) = self.run_logged(&[
+            "sync-saves",
+            id,
+            "--accept-path",
+            "--skip-upload",
+            "--skip-download",
+        ])?;
+        let folder = installed::save_folder(&self.config_dir, id);
+        match (folder, save_log::cloud_save(&log)) {
+            (Some(folder), Some(cloud)) => Ok(SaveState {
+                account: user.account_id,
+                folder,
+                cloud,
+            }),
+            _ => Err(Error::Epic(
+                "не удалось определить папку сохранений".to_owned(),
+            )),
+        }
+    }
+
+    fn transfer_saves(&self, id: &str, from: SaveSide) -> Result<()> {
+        let (option, is_done): (_, fn(&str) -> bool) = match from {
+            SaveSide::Local => ("--force-upload", save_log::is_uploaded),
+            SaveSide::Cloud => ("--force-download", save_log::is_downloaded),
+        };
+        let (_, log) = self.run_logged(&["sync-saves", id, option])?;
+        if is_done(&log) {
+            Ok(())
+        } else {
+            Err(Error::Epic(
+                "сохранения не передались полностью, попробуйте ещё раз".to_owned(),
+            ))
+        }
     }
 }
 
@@ -347,6 +400,8 @@ impl EpicClient for LegendaryClient {
 struct User {
     #[serde(rename = "displayName")]
     display_name: String,
+    #[serde(default)]
+    account_id: String,
 }
 
 #[derive(Deserialize)]
@@ -414,6 +469,8 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
                 external: false,
                 update_available: false,
                 version: asset.map(|asset| asset.build_version),
+                cloud_saves: attribute("CloudSaveFolder").is_some()
+                    || cfg!(target_os = "macos") && attribute("CloudSaveFolder_MAC").is_some(),
                 store: attribute("ThirdPartyManagedApp")
                     .or_else(|| attribute("ThirdPartyManagedProvider")),
                 folder_name: folder_name(
@@ -446,14 +503,14 @@ fn folder_name(wanted: &str, id: &str) -> String {
     if name.is_empty() { id } else { name }.to_owned()
 }
 
-/// The portrait cover, scaled down by Epic's image server.
+/// Address of the portrait cover.
 fn cover(images: &[KeyImage]) -> Option<String> {
     let image = ["DieselGameBoxTall", "OfferImageTall", "DieselGameBox"]
         .iter()
         .find_map(|kind| images.iter().find(|image| image.kind == *kind))?;
-    let url = image.url.replacen("http://", "https://", 1);
-    let separator = if url.contains('?') { '&' } else { '?' };
-    Some(format!("{url}{separator}w=480&h=640&resize=1"))
+    // The interface adds the size it needs as a query.
+    let url = image.url.split('?').next()?;
+    Some(url.replacen("http://", "https://", 1))
 }
 
 /// Accepts the whole JSON page or only the code. The result is safe to pass
@@ -534,7 +591,7 @@ mod tests {
             {"app_name": "Fir", "app_title": "Fir Tree", "dlcs": [],
              "asset_infos": {"Windows": {"build_version": "2.0", "label_name": "Live"}},
              "metadata": {"developer": "Studio", "description": "Fir Tree",
-                "customAttributes": {"FolderName": {"type": "STRING", "value": "Fir: Tree/.."},
+                "customAttributes": {"CloudSaveFolder": {"value": "{AppData}/Fir"}, "FolderName": {"type": "STRING", "value": "Fir: Tree/.."},
                     "ThirdPartyManagedApp": {"value": "Origin"}}, "keyImages": [
                 {"type": "Thumbnail", "url": "https://cdn/t.jpg"},
                 {"type": "DieselGameBoxTall", "url": "http://cdn/tall.jpg"}]}},
@@ -544,12 +601,10 @@ mod tests {
 
         assert_eq!(games[0].version.as_deref(), Some("2.0"));
         assert_eq!(games[0].folder_name, "Fir Tree");
+        assert!(games[0].cloud_saves && !games[1].cloud_saves);
         assert_eq!(games[0].store.as_deref(), Some("Origin"));
         assert_eq!(games[0].description, "");
-        assert_eq!(
-            games[0].cover.as_deref(),
-            Some("https://cdn/tall.jpg?w=480&h=640&resize=1")
-        );
+        assert_eq!(games[0].cover.as_deref(), Some("https://cdn/tall.jpg"));
         assert_eq!(games[1].store, None);
         assert_eq!(folder_name("..", "Oak"), "Oak");
         assert_eq!(games[1].cover, None);

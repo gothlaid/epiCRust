@@ -40,7 +40,7 @@ export function DownloadsPage() {
               key={game.id}
               className="ec-download glass-flat relative flex items-center gap-4 rounded-panel p-3"
             >
-              <Cover game={game} className="h-20 w-15 rounded-inner object-cover" />
+              <Cover game={game} width={120} className="h-20 w-15 rounded-inner object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{game.title}</p>
                 <p className="mt-0.5 mb-2.5 text-sm text-muted tabular-nums">{describe(item)}</p>

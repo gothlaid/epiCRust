@@ -56,6 +56,16 @@ export function SettingsPage() {
           <Button onClick={pickGamesDir}>Выбрать</Button>
         </div>
       </Section>
+      <Section
+        title="Облачные сохранения"
+        hint="Работает в играх, которые хранят сохранения в облаке Epic. Не закрывайте лаунчер раньше игры, иначе новые сохранения отправятся только при следующем запуске."
+      >
+        <Switch
+          label="Синхронизировать до и после игры"
+          checked={preferences.syncSaves}
+          onChange={(syncSaves) => setPreferences({ syncSaves })}
+        />
+      </Section>
       <Section title="Библиотека" hint="Что показывать при открытии раздела.">
         <div className="flex flex-wrap gap-5">
           <Select

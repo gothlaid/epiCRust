@@ -8,15 +8,20 @@ mod legendary;
 #[cfg(test)]
 mod mock;
 mod process;
+mod save_log;
 
-use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
 
 pub use installed::Installation;
 pub use legendary::LegendaryClient;
 #[cfg(test)]
 pub use mock::MockEpicClient;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{error::Result, library::Game};
 
@@ -50,6 +55,34 @@ pub enum InstallOutcome {
     /// Stopped on request; the next install continues from there.
     Stopped,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaveSide {
+    /// This computer.
+    Local,
+    Cloud,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudSave {
+    Missing,
+    /// As new as the newest local file.
+    SameAsLocal,
+    /// Made at this time, in seconds since 1970.
+    At(u64),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SaveState {
+    /// Id of the account the cloud belongs to.
+    pub account: String,
+    pub folder: PathBuf,
+    pub cloud: CloudSave,
+}
+
+/// Blocks until the game is closed.
+pub type WaitForExit = Box<dyn FnOnce() + Send>;
 
 pub trait EpicClient: Send + Sync {
     /// Name of the signed-in account.
@@ -85,5 +118,11 @@ pub trait EpicClient: Send + Sync {
     fn uninstall(&self, id: &str) -> Result<()>;
 
     /// Starts an installed game.
-    fn launch(&self, id: &str) -> Result<()>;
+    fn launch(&self, id: &str) -> Result<WaitForExit>;
+
+    /// Compares the saves without changing any.
+    fn check_saves(&self, id: &str) -> Result<SaveState>;
+
+    /// Replaces the saves of the other side with the ones from this side.
+    fn transfer_saves(&self, id: &str, from: SaveSide) -> Result<()>;
 }

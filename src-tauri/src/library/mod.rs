@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    api::{EpicClient, GameSize},
+    api::{EpicClient, GameSize, WaitForExit},
     error::{Error, Result},
 };
 
@@ -40,6 +40,8 @@ pub struct Game {
     /// The newest version, which may differ from the installed one.
     #[serde(default)]
     pub version: Option<String>,
+    #[serde(default)]
+    pub cloud_saves: bool,
     /// The launcher of another company that installs the game instead.
     #[serde(default)]
     pub store: Option<String>,
@@ -95,7 +97,7 @@ impl Library {
         self.client.size(&self.game(id)?.id)
     }
 
-    pub fn launch(&self, id: &str) -> Result<()> {
+    pub fn launch(&self, id: &str) -> Result<WaitForExit> {
         self.client.launch(&self.game(id)?.id)
     }
 
@@ -127,7 +129,9 @@ mod tests {
     use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
 
     use super::*;
-    use crate::api::{InstallOutcome, InstallStep, Installation, MockEpicClient};
+    use crate::api::{
+        InstallOutcome, InstallStep, Installation, MockEpicClient, SaveSide, SaveState,
+    };
 
     struct OfflineClient;
 
@@ -172,8 +176,16 @@ mod tests {
             Ok(())
         }
 
-        fn launch(&self, _id: &str) -> Result<()> {
-            Ok(())
+        fn launch(&self, _id: &str) -> Result<WaitForExit> {
+            Ok(Box::new(|| {}))
+        }
+
+        fn check_saves(&self, _id: &str) -> Result<SaveState> {
+            Err(Error::Epic("offline".into()))
+        }
+
+        fn transfer_saves(&self, _id: &str, _from: SaveSide) -> Result<()> {
+            Err(Error::Epic("offline".into()))
         }
     }
 
@@ -189,7 +201,7 @@ mod tests {
         let offline = Library::new(Arc::new(OfflineClient), path);
         assert!(offline.refresh().is_err());
         assert_eq!(offline.games(), games);
-        offline.launch(&games[0].id).unwrap();
+        offline.launch(&games[0].id).unwrap()();
 
         offline.logout().unwrap();
         assert!(offline.games().is_empty());

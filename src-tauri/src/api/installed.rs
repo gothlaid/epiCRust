@@ -47,6 +47,17 @@ pub fn by_legendary(config_dir: &Path) -> HashMap<String, Installation> {
         .collect()
 }
 
+/// Where the game keeps its saves, once legendary has worked it out.
+pub fn save_folder(config_dir: &Path, id: &str) -> Option<PathBuf> {
+    #[derive(Deserialize)]
+    struct Record {
+        save_path: Option<PathBuf>,
+    }
+    let bytes = fs::read(config_dir.join("installed.json")).ok()?;
+    let mut records: HashMap<String, Record> = serde_json::from_slice(&bytes).ok()?;
+    records.remove(id)?.save_path
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Manifest {

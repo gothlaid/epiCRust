@@ -93,7 +93,7 @@ export function LibraryPage() {
             key={game.id}
             game={game}
             download={downloads.find((item) => item.gameId === game.id)}
-            onOpen={() => setOpenId(game.id)}
+            onOpen={setOpenId}
           />
         ))}
       </div>

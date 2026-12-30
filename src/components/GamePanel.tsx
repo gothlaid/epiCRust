@@ -17,7 +17,7 @@ export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
 
   return (
     <Modal side labelledBy="game-title" className="ec-game-panel" onClose={onClose}>
-      <Cover game={game} className="h-72 w-full object-cover" />
+      <Cover game={game} width={720} className="h-72 w-full object-cover" />
       <div className="flex flex-col gap-5 p-6">
         <div>
           <h2 id="game-title" className="text-xl font-bold">

@@ -1,5 +1,16 @@
 import { isTauri } from "@tauri-apps/api/core";
-import type { Download, Game, GameSize, Preferences, Profile, Settings, Theme } from "../types";
+import type {
+  SaveSide,
+  SyncResult,
+  AfterGame,
+  Download,
+  Game,
+  GameSize,
+  Preferences,
+  Profile,
+  Settings,
+  Theme,
+} from "../types";
 
 export interface Backend {
   /** Name of the signed-in Epic Games account. */
@@ -31,7 +42,14 @@ export interface Backend {
   uninstallGame(id: string): Promise<void>;
   /** Resolves to null if the user closed the dialog. */
   pickGamesDir(): Promise<string | null>;
+  /** Resolves once the game has started. */
   launchGame(id: string): Promise<void>;
+  /** Ids of the games that are running. */
+  getPlaying(): Promise<string[]>;
+  onPlaying(listener: (ids: string[]) => void): () => void;
+  /** Without `keep` a conflict is only reported and nothing changes. */
+  syncSaves(id: string, keep: SaveSide | null): Promise<SyncResult>;
+  onSavesSynced(listener: (synced: AfterGame) => void): () => void;
   getSettings(): Promise<Settings>;
   savePreferences(preferences: Preferences): Promise<void>;
   saveProfile(profile: Profile): Promise<void>;

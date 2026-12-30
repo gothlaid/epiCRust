@@ -22,6 +22,8 @@ interface LibraryContextValue {
   logout(): Promise<void>;
   refresh(): void;
   downloads: Download[];
+  /** Ids of the games that are running. */
+  playing: string[];
   /** Installs or updates a game. Problems with any of these are shown to the user. */
   install(id: string): void;
   uninstall(id: string): Promise<void>;
@@ -49,6 +51,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [games, setGames] = useState<Game[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [downloads, setDownloads] = useState<Download[]>([]);
+  const [playing, setPlaying] = useState<string[]>([]);
   // Results that arrive after signing out belong to nobody.
   const session = useRef(0);
 
@@ -132,6 +135,39 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     };
   }, [notify]);
 
+  useEffect(() => {
+    let received = false;
+    const stop = backend.onPlaying((ids) => {
+      received = true;
+      setPlaying(ids);
+    });
+    backend
+      .getPlaying()
+      .then((ids) => {
+        if (!received) setPlaying(ids);
+      })
+      .catch((error) => notify(errorText(error)));
+    return () => {
+      received = true;
+      stop();
+    };
+  }, [notify]);
+
+  useEffect(
+    () =>
+      backend.onSavesSynced(({ gameId, result, error }) => {
+        const title = games.find((game) => game.id === gameId)?.title ?? gameId;
+        if (error) {
+          notify(`Сохранения «${title}» не отправлены в облако. ${error}`);
+        } else if (result?.kind === "conflict") {
+          notify(
+            `Сохранения «${title}» изменились и здесь, и в облаке. Откройте игру в библиотеке и выберите, какие оставить.`,
+          );
+        }
+      }),
+    [notify, games],
+  );
+
   const actions = useMemo(() => {
     const report = (action: Promise<void>) => action.catch((error) => notify(errorText(error)));
     return {
@@ -152,9 +188,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       logout,
       refresh: () => void refresh(),
       downloads,
+      playing,
       ...actions,
     }),
-    [account, games, refreshing, login, logout, refresh, downloads, actions],
+    [account, games, refreshing, login, logout, refresh, downloads, playing, actions],
   );
 
   return <LibraryContext value={value}>{children}</LibraryContext>;

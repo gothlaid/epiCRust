@@ -17,4 +17,8 @@ export function formatPlaytime(minutes: number): string {
   return minutes < 60 ? `${minutes} мин` : `${number.format(Math.round(minutes / 60))} ч`;
 }
 
+const dateTime = new Intl.DateTimeFormat("ru", { dateStyle: "long", timeStyle: "short" });
+
+export const formatTime = (seconds: number) => dateTime.format(seconds * 1000);
+
 export const formatPercent = (fraction: number) => `${Math.floor(fraction * 100)}%`;

@@ -68,8 +68,16 @@
  * Glass comes in two kinds. `glass` floats above content (navigation, toolbars,
  * panels) and blurs what passes under it. `glass-flat` holds content and has the
  * same edge without the blur, which would be slow on a long page.
- * Both draw the edge with ::before, so the element must be positioned.
+ * The edge is made of inset shadows. A mask or a transparent group would look
+ * finer, but the graphics card has to redo those for every card in every frame
+ * of scrolling.
  */
+:root {
+  --glass-edge:
+    inset 1px 1px 0 var(--glass-rim), inset -1px -1px 0 var(--glass-rim-soft),
+    inset 0 0 0 1px var(--glass-rim-soft);
+}
+
 @utility glass-flat {
   background:
     linear-gradient(to bottom, var(--glass-sheen), transparent 60%),
@@ -78,29 +86,14 @@
       var(--bg-surface) calc(var(--card-opacity) * var(--glass-factor, 1)),
       transparent
     );
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    padding: 1px;
-    border-radius: inherit;
-    background: linear-gradient(
-      155deg,
-      var(--glass-rim),
-      var(--glass-rim-soft) 35% 70%,
-      var(--glass-rim)
-    );
-    mask:
-      linear-gradient(black 0 0) content-box exclude,
-      linear-gradient(black 0 0);
-    pointer-events: none;
-  }
+  box-shadow: var(--glass-edge);
 }
 
 @utility glass {
   @apply glass-flat;
-  box-shadow: 0 10px 30px var(--glass-shadow);
+  box-shadow:
+    var(--glass-edge),
+    0 10px 30px var(--glass-shadow);
   backdrop-filter: blur(22px) saturate(1.7);
 }
 
@@ -208,7 +201,12 @@
   --glass-factor: 0.6;
 
   body {
-    background: transparent;
+    background: color-mix(in srgb, var(--bg-base) var(--glass-tint), transparent);
+  }
+
+  /* Nothing passes under it, and the system has already blurred the desktop. */
+  .ec-sidebar {
+    backdrop-filter: none;
   }
 
   /* Anything may be behind the window, so secondary text needs more contrast. */
@@ -218,12 +216,8 @@
 
   /* On a transparent window its blur shows up as a dark strip. */
   .scroll-edge,
-  .app-background::before {
+  .app-background {
     display: none;
-  }
-
-  .app-background::after {
-    background: color-mix(in srgb, var(--bg-base) var(--glass-tint), transparent);
   }
 }
 

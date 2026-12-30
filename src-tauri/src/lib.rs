@@ -5,6 +5,8 @@ mod downloads;
 mod error;
 mod library;
 mod login_window;
+mod saves;
+mod sessions;
 mod window;
 
 use std::sync::Arc;
@@ -13,6 +15,8 @@ use api::LegendaryClient;
 use config::ConfigStore;
 use downloads::{Downloads, Event};
 use library::Library;
+use saves::Saves;
+use sessions::Sessions;
 use tauri::{Emitter, Manager, RunEvent};
 
 /// State shared by all Tauri commands.
@@ -20,6 +24,7 @@ pub struct AppState {
     config: ConfigStore,
     library: Arc<Library>,
     downloads: Downloads,
+    sessions: Sessions,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -47,10 +52,22 @@ pub fn run() {
                 },
             );
             downloads.run_next();
+            let handle = app.handle().clone();
+            let sessions = Sessions::new(
+                library.clone(),
+                Saves::new(library.clone(), data_dir.join("saves")),
+                move |event| {
+                    let _ = match event {
+                        sessions::Event::Playing(ids) => handle.emit("playing", ids),
+                        sessions::Event::Synced(result) => handle.emit("saves", result),
+                    };
+                },
+            );
             app.manage(AppState {
                 config,
                 library,
                 downloads,
+                sessions,
             });
             Ok(())
         })
@@ -63,6 +80,8 @@ pub fn run() {
             commands::login,
             commands::logout,
             commands::launch_game,
+            commands::get_playing,
+            commands::sync_saves,
             commands::get_game_size,
             commands::get_downloads,
             commands::install_game,

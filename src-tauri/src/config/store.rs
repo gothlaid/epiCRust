@@ -27,6 +27,8 @@ pub struct Preferences {
     pub glass_tint: u8,
     /// Where new games are installed; the default folder if not set.
     pub games_dir: Option<PathBuf>,
+    /// Syncs saves with Epic's cloud before and after a game.
+    pub sync_saves: bool,
 }
 
 impl Default for Preferences {
@@ -39,6 +41,7 @@ impl Default for Preferences {
             glass_window: false,
             glass_tint: 65,
             games_dir: None,
+            sync_saves: true,
         }
     }
 }
@@ -114,7 +117,7 @@ impl ConfigStore {
         })
     }
 
-    fn preferences(&self) -> Result<Preferences> {
+    pub fn preferences(&self) -> Result<Preferences> {
         Ok(read_json(&self.dir.join("settings.json"))?.unwrap_or_default())
     }
 

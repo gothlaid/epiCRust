@@ -55,6 +55,10 @@
 
 **На каких системах работает?** Проверено на Windows 10. Код рассчитан на Windows 11, macOS и Linux, но там его ещё не проверяли.
 
+## Авторы
+
+[gothlaid](https://github.com/gothlaid) и [rahatkenzhebekov](https://github.com/rahatkenzhebekov)
+
 epiCRust – неофициальный проект, он не связан с Epic Games и не одобрен ею. Epic Games и Epic Games Launcher – товарные знаки Epic Games, Inc.
 
 # Для разработчиков

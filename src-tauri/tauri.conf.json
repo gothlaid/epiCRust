@@ -40,7 +40,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis", "app", "dmg", "deb", "rpm", "appimage"],
+    "publisher": "epiCRust",
+    "category": "Game",
+    "shortDescription": "Launcher for Epic Games",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -53,6 +56,16 @@
     ],
     "resources": [
       "licenses/*"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Russian"],
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp"
+      }
+    }
   }
 }

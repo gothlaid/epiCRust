@@ -10,14 +10,15 @@ import type { Game, LibraryFilter, LibrarySort } from "../types";
 
 const filters: LibraryFilter[] = ["all", "installed"];
 
-const compare: Record<LibrarySort, (a: Game, b: Game) => number> = {
-  title: (a, b) => a.title.localeCompare(b.title),
+const compare: Record<LibrarySort, (a: Game, b: Game, language: string) => number> = {
+  title: (a, b, language) => a.title.localeCompare(b.title, language),
   playtime: (a, b) => (b.playtimeMinutes ?? 0) - (a.playtimeMinutes ?? 0),
 };
 
 export function LibraryPage() {
   const { games, refreshing, refresh, downloads } = useLibrary();
   const { preferences } = useSettings();
+  const { language } = preferences;
   const t = useText();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(preferences.defaultFilter);
@@ -32,8 +33,8 @@ export function LibraryPage() {
     return games
       .filter((game) => filter === "all" || game.status === "installed")
       .filter((game) => game.title.toLowerCase().includes(text))
-      .sort(compare[hasPlaytime ? sort : "title"]);
-  }, [games, query, filter, sort, hasPlaytime]);
+      .sort((a, b) => compare[hasPlaytime ? sort : "title"](a, b, language));
+  }, [games, query, filter, sort, hasPlaytime, language]);
 
   const openGame = games.find((game) => game.id === openId);
 

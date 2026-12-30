@@ -2,7 +2,7 @@
 //! separate program: <https://github.com/legendary-gl/legendary>.
 
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     fs::{self, File},
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -25,7 +25,7 @@ use super::{
 };
 use crate::{
     error::{Error, Result},
-    library::{Game, InstallStatus},
+    library::{Dlc, Game, InstallStatus},
 };
 
 pub struct LegendaryClient {
@@ -326,6 +326,22 @@ impl EpicClient for LegendaryClient {
         let _ = fs::remove_file(self.config_dir.join("tmp").join(format!("{id}.resume")));
     }
 
+    fn dlc_files(&self, id: &str, game: &str) -> Result<Vec<PathBuf>> {
+        #[derive(Deserialize)]
+        struct Listed {
+            filename: PathBuf,
+        }
+        let files = |id: &str| -> Result<Vec<PathBuf>> {
+            let listed: Vec<Listed> =
+                serde_json::from_slice(&self.run(&["list-files", id, "--json"])?)?;
+            Ok(listed.into_iter().map(|file| file.filename).collect())
+        };
+        let of_game: HashSet<PathBuf> = files(game)?.into_iter().collect();
+        let mut of_dlc = files(id)?;
+        of_dlc.retain(|file| !of_game.contains(file));
+        Ok(of_dlc)
+    }
+
     fn uninstall(&self, id: &str) -> Result<()> {
         self.run(&["-y", "uninstall", id])?;
         match self.record(id) {
@@ -413,6 +429,22 @@ struct ListedGame {
     /// By platform.
     #[serde(default)]
     asset_infos: HashMap<String, Asset>,
+    #[serde(default)]
+    dlcs: Vec<ListedGame>,
+}
+
+impl ListedGame {
+    /// legendary picks the version for the system it runs on.
+    fn take_version(&mut self) -> Option<String> {
+        let asset = if cfg!(target_os = "macos") {
+            self.asset_infos.remove("Mac")
+        } else {
+            None
+        };
+        asset
+            .or_else(|| self.asset_infos.remove("Windows"))
+            .map(|asset| asset.build_version)
+    }
 }
 
 #[derive(Deserialize)]
@@ -447,6 +479,7 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
     Ok(listed
         .into_iter()
         .map(|mut game| {
+            let version = game.take_version();
             let metadata = game.metadata.unwrap_or_default();
             let mut attributes = metadata.custom_attributes.unwrap_or_default();
             let mut attribute = |name: &str| {
@@ -455,20 +488,13 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
                     .map(|attribute| attribute.value)
                     .filter(|value| !value.is_empty())
             };
-            // legendary picks the version for the system it runs on.
-            let asset = if cfg!(target_os = "macos") {
-                game.asset_infos.remove("Mac")
-            } else {
-                None
-            };
-            let asset = asset.or_else(|| game.asset_infos.remove("Windows"));
             Game {
                 status: InstallStatus::NotInstalled,
                 size_mb: None,
                 install_path: None,
                 external: false,
                 update_available: false,
-                version: asset.map(|asset| asset.build_version),
+                version,
                 cloud_saves: attribute("CloudSaveFolder").is_some()
                     || cfg!(target_os = "macos") && attribute("CloudSaveFolder_MAC").is_some(),
                 store: attribute("ThirdPartyManagedApp")
@@ -486,11 +512,25 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
                 developer: metadata.developer.unwrap_or_default(),
                 genres: Vec::new(),
                 playtime_minutes: None,
+                dlcs: game.dlcs.into_iter().map(parse_dlc).collect(),
                 id: game.app_name,
                 title: game.app_title,
             }
         })
         .collect())
+}
+
+fn parse_dlc(mut dlc: ListedGame) -> Dlc {
+    let version = dlc.take_version();
+    Dlc {
+        id: dlc.app_name,
+        title: dlc.app_title,
+        installable: version.is_some(),
+        version,
+        status: InstallStatus::NotInstalled,
+        size_mb: None,
+        update_available: false,
+    }
 }
 
 /// A name that is a single folder on every system.
@@ -563,6 +603,7 @@ fn translate(message: &str) -> Option<&'static str> {
             "Game is out of date",
             "вышло обновление, установите его перед запуском",
         ),
+        ("is not installed!", "сначала установите саму игру"),
         (
             "Failed to acquire installed data lock",
             "сейчас устанавливается другая игра, подождите",
@@ -588,7 +629,9 @@ mod tests {
     #[test]
     fn reads_the_game_list() {
         let json = br#"[
-            {"app_name": "Fir", "app_title": "Fir Tree", "dlcs": [],
+            {"app_name": "Fir", "app_title": "Fir Tree", "dlcs": [
+                {"app_name": "Cone", "app_title": "Cones", "asset_infos": {"Windows": {"build_version": "1"}}},
+                {"app_name": "Hat", "app_title": "Hat", "asset_infos": {}, "metadata": {}}],
              "asset_infos": {"Windows": {"build_version": "2.0", "label_name": "Live"}},
              "metadata": {"developer": "Studio", "description": "Fir Tree",
                 "customAttributes": {"CloudSaveFolder": {"value": "{AppData}/Fir"}, "FolderName": {"type": "STRING", "value": "Fir: Tree/.."},
@@ -601,6 +644,12 @@ mod tests {
 
         assert_eq!(games[0].version.as_deref(), Some("2.0"));
         assert_eq!(games[0].folder_name, "Fir Tree");
+        let dlcs: Vec<_> = games[0]
+            .dlcs
+            .iter()
+            .map(|dlc| (dlc.id.as_str(), dlc.installable))
+            .collect();
+        assert_eq!(dlcs, [("Cone", true), ("Hat", false)]);
         assert!(games[0].cloud_saves && !games[1].cloud_saves);
         assert_eq!(games[0].store.as_deref(), Some("Origin"));
         assert_eq!(games[0].description, "");

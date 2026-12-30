@@ -31,6 +31,8 @@ export const tauriBackend: Backend = {
   onPlaying: (listener) => subscribe<string[]>("playing", (event) => listener(event.payload)),
   syncSaves: (id, keep) => invoke("sync_saves", { id, keep }),
   onSavesSynced: (listener) => subscribe<AfterGame>("saves", (event) => listener(event.payload)),
+  getStoreHighlights: () => invoke("get_store_highlights"),
+  openStore: (page, inBrowser) => invoke("open_store", { page, inBrowser }),
   getSettings: () => invoke("get_settings"),
   savePreferences: (preferences) => invoke("save_preferences", { preferences }),
   saveProfile: (profile) => invoke("save_profile", { profile }),

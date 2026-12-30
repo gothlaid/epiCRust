@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     error::{Error, Result},
-    library::Game,
+    library::{Dlc, Game, InstallStatus},
 };
 
 /// Serves the fictional games that the browser version of the UI also uses.
@@ -30,7 +30,12 @@ pub struct MockEpicClient {
     /// Contents and time of the only save file.
     pub cloud_save: Mutex<Option<(String, u64)>>,
     pub other_account: Mutex<bool>,
+    /// Newest version of the first game and its add-on; "1" gets installed.
+    pub dlc_version: Mutex<String>,
 }
+
+/// Belongs to the first game.
+pub const MOCK_DLC: &str = "mock-dlc";
 
 impl EpicClient for MockEpicClient {
     fn account(&self) -> Option<String> {
@@ -48,6 +53,16 @@ impl EpicClient for MockEpicClient {
     fn fetch_library(&self) -> Result<Vec<Game>> {
         let mut games: Vec<Game> = serde_json::from_str(include_str!("mock_library.json"))?;
         games[0].cloud_saves = true;
+        games[0].dlcs = vec![Dlc {
+            id: MOCK_DLC.to_owned(),
+            title: "Mock DLC".to_owned(),
+            installable: true,
+            version: Some(self.dlc_version.lock().unwrap().clone()),
+            status: InstallStatus::NotInstalled,
+            size_mb: None,
+            update_available: false,
+        }];
+        games[0].version = games[0].dlcs[0].version.clone();
         Ok(games)
     }
 
@@ -82,7 +97,12 @@ impl EpicClient for MockEpicClient {
         report: &mut dyn FnMut(InstallStep),
     ) -> Result<InstallOutcome> {
         fs::create_dir_all(folder)?;
-        fs::write(folder.join("game.pak"), "data")?;
+        let file = if id == MOCK_DLC {
+            "dlc.pak"
+        } else {
+            "game.pak"
+        };
+        fs::write(folder.join(file), "data")?;
         report(InstallStep::Size(100.0));
         report(InstallStep::Progress {
             fraction: 0.5,
@@ -109,6 +129,10 @@ impl EpicClient for MockEpicClient {
     }
 
     fn discard_progress(&self, _id: &str) {}
+
+    fn dlc_files(&self, _id: &str, _game: &str) -> Result<Vec<PathBuf>> {
+        Ok(vec!["dlc.pak".into(), "../outside.txt".into()])
+    }
 
     fn uninstall(&self, id: &str) -> Result<()> {
         self.installed.lock().unwrap().remove(id);

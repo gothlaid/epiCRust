@@ -7,6 +7,8 @@ mod library;
 mod login_window;
 mod saves;
 mod sessions;
+mod store;
+mod store_window;
 mod window;
 
 use std::sync::Arc;
@@ -17,7 +19,7 @@ use downloads::{Downloads, Event};
 use library::Library;
 use saves::Saves;
 use sessions::Sessions;
-use tauri::{Emitter, Manager, RunEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 /// State shared by all Tauri commands.
 pub struct AppState {
@@ -90,6 +92,8 @@ pub fn run() {
             commands::cancel_download,
             commands::uninstall_game,
             commands::pick_games_dir,
+            commands::get_store_highlights,
+            commands::open_store,
             commands::get_settings,
             commands::save_preferences,
             commands::save_profile,
@@ -102,9 +106,18 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("failed to start the application")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                app.state::<AppState>().downloads.shut_down();
+        .run(|app, event| match event {
+            // The store window would otherwise keep the app running.
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Destroyed,
+                ..
+            } if label == "main" => {
+                for window in app.webview_windows().values() {
+                    let _ = window.destroy();
+                }
             }
+            RunEvent::Exit => app.state::<AppState>().downloads.shut_down(),
+            _ => {}
         });
 }

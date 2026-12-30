@@ -7,14 +7,15 @@ use std::{path::PathBuf, sync::Arc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    api::{EpicClient, GameSize, WaitForExit},
+    api::{EpicClient, GameSize, Installation, WaitForExit},
     error::{Error, Result},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum InstallStatus {
     Installed,
+    #[default]
     NotInstalled,
 }
 
@@ -51,6 +52,26 @@ pub struct Game {
     /// An https URL, or a path inside the frontend bundle.
     pub cover: Option<String>,
     pub description: String,
+    /// Add-ons owned by the account.
+    #[serde(default)]
+    pub dlcs: Vec<Dlc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dlc {
+    pub id: String,
+    pub title: String,
+    /// Otherwise it is a part of the game and there is nothing to download.
+    pub installable: bool,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub status: InstallStatus,
+    #[serde(default)]
+    pub size_mb: Option<u32>,
+    #[serde(default)]
+    pub update_available: bool,
 }
 
 pub struct Library {
@@ -93,8 +114,25 @@ impl Library {
             .ok_or_else(|| Error::GameNotFound(id.to_owned()))
     }
 
+    /// An add-on and the game it belongs to.
+    pub fn dlc(&self, id: &str) -> Option<(Game, Dlc)> {
+        self.games().into_iter().find_map(|game| {
+            let dlc = game.dlcs.iter().find(|dlc| dlc.id == id)?.clone();
+            Some((game, dlc))
+        })
+    }
+
+    /// The game whose folder a game or an add-on is installed to.
+    pub fn base_id(&self, id: &str) -> String {
+        self.dlc(id)
+            .map_or_else(|| id.to_owned(), |(game, _)| game.id)
+    }
+
     pub fn size(&self, id: &str) -> Result<GameSize> {
-        self.client.size(&self.game(id)?.id)
+        match self.dlc(id) {
+            Some((_, dlc)) => self.client.size(&dlc.id),
+            None => self.client.size(&self.game(id)?.id),
+        }
     }
 
     pub fn launch(&self, id: &str) -> Result<WaitForExit> {
@@ -111,16 +149,30 @@ impl Library {
             };
             game.size_mb = installation.as_ref().map(|found| found.size_mb);
             game.external = installation.as_ref().is_some_and(|found| found.external);
-            game.update_available = installation.as_ref().is_some_and(|found| {
-                !found.external
-                    && game
-                        .version
-                        .as_ref()
-                        .is_some_and(|version| *version != found.version)
-            });
+            game.update_available = is_outdated(installation.as_ref(), game.version.as_ref());
             game.install_path = installation.map(|found| found.path);
+            for dlc in &mut game.dlcs {
+                // Add-ons live in the folder of the game and are gone with it.
+                let installation = installed
+                    .remove(&dlc.id)
+                    .filter(|_| game.status == InstallStatus::Installed);
+                dlc.status = match installation {
+                    Some(_) => InstallStatus::Installed,
+                    None => InstallStatus::NotInstalled,
+                };
+                dlc.size_mb = installation.as_ref().map(|found| found.size_mb);
+                dlc.update_available =
+                    !game.external && is_outdated(installation.as_ref(), dlc.version.as_ref());
+            }
         }
         games
+    }
+}
+
+fn is_outdated(installation: Option<&Installation>, newest: Option<&String>) -> bool {
+    match (installation, newest) {
+        (Some(found), Some(newest)) => !found.external && *newest != found.version,
+        _ => false,
     }
 }
 
@@ -129,9 +181,7 @@ mod tests {
     use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
 
     use super::*;
-    use crate::api::{
-        InstallOutcome, InstallStep, Installation, MockEpicClient, SaveSide, SaveState,
-    };
+    use crate::api::{InstallOutcome, InstallStep, MockEpicClient, SaveSide, SaveState};
 
     struct OfflineClient;
 
@@ -171,6 +221,10 @@ mod tests {
         }
 
         fn discard_progress(&self, _id: &str) {}
+
+        fn dlc_files(&self, _id: &str, _game: &str) -> Result<Vec<PathBuf>> {
+            Err(Error::Epic("offline".into()))
+        }
 
         fn uninstall(&self, _id: &str) -> Result<()> {
             Ok(())

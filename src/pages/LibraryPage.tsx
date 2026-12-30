@@ -2,7 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GameCard } from "../components/GameCard";
 import { GamePanel } from "../components/GamePanel";
-import { TopBarItem } from "../components/TopBar";
+import { TopBarSearch } from "../components/TopBar";
 import { Button, PageTitle, Select } from "../components/ui";
 import { useLibrary } from "../state/library";
 import { useSettings } from "../state/settings";
@@ -46,18 +46,12 @@ export function LibraryPage() {
 
   return (
     <>
-      <TopBarItem>
-        <div className="glass relative h-11 w-full max-w-md rounded-full">
-          <input
-            type="search"
-            aria-label="Поиск по названию"
-            placeholder="Найти игру"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="size-full rounded-full px-5 text-sm"
-          />
-        </div>
-      </TopBarItem>
+      <TopBarSearch
+        label="Поиск по названию"
+        placeholder="Найти игру"
+        value={query}
+        onChange={setQuery}
+      />
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <PageTitle>Библиотека</PageTitle>

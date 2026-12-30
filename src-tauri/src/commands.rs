@@ -12,13 +12,14 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     api::{GameSize, SaveSide, LOGIN_URL},
-    config::{Preferences, Profile, Settings, Theme},
+    config::{country, Preferences, Profile, Settings, Theme},
     downloads::Download,
     error::{Error, Result},
     library::Game,
     login_window,
     saves::SyncResult,
-    window, AppState,
+    store::{self, StoreHighlights, StorePage},
+    store_window, window, AppState,
 };
 
 /// Games from the last refresh, available at once and offline.
@@ -62,9 +63,10 @@ pub fn login(state: State<'_, AppState>, code: String) -> Result<String> {
 }
 
 #[tauri::command(async)]
-pub fn logout(state: State<'_, AppState>) -> Result<()> {
+pub fn logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     state.downloads.pause_all()?;
-    state.library.logout()
+    state.library.logout()?;
+    store_window::forget(&app)
 }
 
 #[tauri::command(async)]
@@ -103,7 +105,7 @@ pub fn get_downloads(state: State<'_, AppState>) -> Vec<Download> {
 /// Also updates an installed game. Returns once the game is in the queue.
 #[tauri::command(async)]
 pub fn install_game(state: State<'_, AppState>, id: String) -> Result<()> {
-    state.sessions.check_closed(&id)?;
+    state.sessions.check_closed(&state.library.base_id(&id))?;
     state.downloads.start(&id, &state.config.games_dir()?)
 }
 
@@ -124,7 +126,7 @@ pub fn cancel_download(state: State<'_, AppState>, id: String) -> Result<()> {
 
 #[tauri::command(async)]
 pub fn uninstall_game(state: State<'_, AppState>, id: String) -> Result<()> {
-    state.sessions.check_closed(&id)?;
+    state.sessions.check_closed(&state.library.base_id(&id))?;
     state.downloads.uninstall(&id)
 }
 
@@ -132,6 +134,24 @@ pub fn uninstall_game(state: State<'_, AppState>, id: String) -> Result<()> {
 #[tauri::command]
 pub async fn pick_games_dir(app: AppHandle) -> Result<Option<PathBuf>> {
     to_path(app.dialog().file().blocking_pick_folder())
+}
+
+/// Games Epic gives away now and next.
+#[tauri::command]
+pub async fn get_store_highlights() -> Result<StoreHighlights> {
+    store::highlights(&country::system()).await
+}
+
+/// Shows Epic's store in a window of the app or in the user's browser.
+#[tauri::command(async)]
+pub fn open_store(app: AppHandle, page: StorePage, in_browser: bool) -> Result<()> {
+    let url = page.url()?;
+    if in_browser {
+        app.opener().open_url(url, None::<&str>)?;
+        Ok(())
+    } else {
+        store_window::open(&app, url)
+    }
 }
 
 #[tauri::command]

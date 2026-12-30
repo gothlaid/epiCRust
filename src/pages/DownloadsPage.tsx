@@ -3,7 +3,7 @@ import { DownloadButtons } from "../components/DownloadButtons";
 import { stageLabels } from "../components/downloadStage";
 import { PageTitle, ProgressBar } from "../components/ui";
 import { formatDuration, formatPercent, formatSize, formatSpeed } from "../format";
-import { useLibrary } from "../state/library";
+import { downloadTarget, useLibrary } from "../state/library";
 import type { Download } from "../types";
 
 function describe({ stage, update, progress, totalMb, speedMb, etaSeconds }: Download) {
@@ -33,7 +33,7 @@ export function DownloadsPage() {
       )}
       <ul className="mt-6 flex flex-col gap-3">
         {downloads.map((item) => {
-          const game = games.find(({ id }) => id === item.gameId);
+          const game = downloadTarget(games, item);
           if (!game) return null;
           return (
             <li

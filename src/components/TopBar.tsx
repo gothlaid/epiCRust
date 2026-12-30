@@ -84,3 +84,40 @@ function WindowControls() {
     </div>
   );
 }
+
+/** A search field in the top bar. `onSubmit` is called on Enter. */
+export function TopBarSearch({
+  label,
+  placeholder,
+  value,
+  onChange,
+  onSubmit,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChange(value: string): void;
+  onSubmit?(): void;
+}) {
+  return (
+    <TopBarItem>
+      <form
+        role="search"
+        className="glass relative h-11 w-full max-w-md rounded-full"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit?.();
+        }}
+      >
+        <input
+          type="search"
+          aria-label={label}
+          placeholder={placeholder}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className="size-full rounded-full px-5 text-sm"
+        />
+      </form>
+    </TopBarItem>
+  );
+}

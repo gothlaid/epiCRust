@@ -4,7 +4,7 @@ export const stageLabels: Record<DownloadStage, string> = {
   queued: "В очереди",
   preparing: "Подготовка",
   downloading: "Загружается",
-  finishing: "Настройка игры",
+  finishing: "Завершение установки",
   paused: "На паузе",
   failed: "Ошибка",
 };

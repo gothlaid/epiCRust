@@ -9,6 +9,8 @@ import type {
   Preferences,
   Profile,
   Settings,
+  StoreHighlights,
+  StorePage,
   Theme,
 } from "../types";
 
@@ -50,6 +52,9 @@ export interface Backend {
   /** Without `keep` a conflict is only reported and nothing changes. */
   syncSaves(id: string, keep: SaveSide | null): Promise<SyncResult>;
   onSavesSynced(listener: (synced: AfterGame) => void): () => void;
+  getStoreHighlights(): Promise<StoreHighlights>;
+  /** Shows Epic's website in a window of the app or in the user's browser. */
+  openStore(page: StorePage, inBrowser: boolean): Promise<void>;
   getSettings(): Promise<Settings>;
   savePreferences(preferences: Preferences): Promise<void>;
   saveProfile(profile: Profile): Promise<void>;

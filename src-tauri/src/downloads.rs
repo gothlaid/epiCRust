@@ -4,7 +4,7 @@
 
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex, MutexGuard,
@@ -19,7 +19,7 @@ use crate::{
     api::{InstallOutcome, InstallStep},
     config::write_atomic,
     error::{Error, Result},
-    library::{InstallStatus, Library},
+    library::{Dlc, Game, InstallStatus, Library},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +38,11 @@ pub enum Stage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Download {
+    /// Id of a game or an add-on.
     pub game_id: String,
+    /// For an add-on, the game it belongs to.
+    #[serde(default)]
+    pub base_id: Option<String>,
     pub stage: Stage,
     pub update: bool,
     /// From 0 to 1, also across interruptions.
@@ -78,6 +82,25 @@ struct State {
 struct Running {
     game_id: String,
     stop: Arc<AtomicBool>,
+}
+
+impl Download {
+    fn new(game_id: String, base_id: Option<String>, update: bool, folder: PathBuf) -> Self {
+        Self {
+            game_id,
+            // The folder of an add-on belongs to the game.
+            owns_folder: base_id.is_none() && !update && !folder.exists(),
+            base_id,
+            stage: Stage::Queued,
+            update,
+            progress: 0.0,
+            total_mb: None,
+            speed_mb: None,
+            eta_seconds: None,
+            error: None,
+            folder,
+        }
+    }
 }
 
 impl State {
@@ -127,18 +150,13 @@ impl Downloads {
         self.lock().items.clone()
     }
 
-    /// Installs a game into a folder inside `games_dir`, or updates it.
+    /// Installs a game into a folder inside `games_dir`, or updates it
+    /// together with its add-ons. An add-on goes into the folder of its game.
     pub fn start(&self, id: &str, games_dir: &Path) -> Result<()> {
-        let game = self.0.library.game(id)?;
-        if let Some(store) = &game.store {
-            return Err(Error::NotSupported(format!(
-                "Эту игру устанавливает другой лаунчер: {store}"
-            )));
-        }
-        let update = game.status == InstallStatus::Installed;
-        if update && !game.update_available {
-            return Err(Error::NotSupported("Игра уже установлена".to_owned()));
-        }
+        let wanted = match self.0.library.dlc(id) {
+            Some((game, dlc)) => vec![plan_dlc(game, dlc)?],
+            None => plan_game(self.0.library.game(id)?, games_dir)?,
+        };
 
         let mut state = self.lock();
         if state.item(id).is_some() {
@@ -150,26 +168,11 @@ impl Downloads {
                 "Прошлая загрузка ещё отменяется, попробуйте через несколько секунд".to_owned(),
             ));
         }
-        let folder = game.install_path.unwrap_or_else(|| {
-            games_dir.join(if game.folder_name.is_empty() {
-                &game.id
-            } else {
-                &game.folder_name
-            })
-        });
-        let owns_folder = !update && !folder.exists();
-        state.items.push(Download {
-            game_id: game.id,
-            stage: Stage::Queued,
-            update,
-            progress: 0.0,
-            total_mb: None,
-            speed_mb: None,
-            eta_seconds: None,
-            error: None,
-            folder,
-            owns_folder,
-        });
+        for download in wanted {
+            if state.item(&download.game_id).is_none() {
+                state.items.push(download);
+            }
+        }
         self.changed(&state)?;
         drop(state);
         self.run_next();
@@ -236,10 +239,13 @@ impl Downloads {
     }
 
     pub fn uninstall(&self, id: &str) -> Result<()> {
-        let game = self.0.library.game(id)?;
+        let game = match self.0.library.dlc(id) {
+            Some((game, _)) => game,
+            None => self.0.library.game(id)?,
+        };
         if game.external {
             return Err(Error::NotSupported(
-                "Эту игру установил Epic Games Launcher, удалите её там".to_owned(),
+                "Эту игру установил Epic Games Launcher, удаляйте её и дополнения там".to_owned(),
             ));
         }
         {
@@ -251,10 +257,13 @@ impl Downloads {
                 ));
             }
             state.blocked = true;
-            state.items.retain(|item| item.game_id != id);
+            // Removing a game removes its add-ons as well.
+            state
+                .items
+                .retain(|item| item.game_id != id && item.base_id.as_deref() != Some(id));
             self.changed(&state)?;
         }
-        let result = self.0.library.client().uninstall(&game.id);
+        let result = self.0.library.client().uninstall(id);
         self.lock().blocked = false;
         (self.0.notify)(Event::LibraryChanged);
         self.run_next();
@@ -288,8 +297,9 @@ impl Downloads {
         thread::spawn(move || downloads.run(item, &stop));
     }
 
-    fn run(&self, item: Download, stop: &AtomicBool) {
+    fn run(&self, mut item: Download, stop: &AtomicBool) {
         let id = &item.game_id;
+        let mut total_mb = item.total_mb;
         // Part of the game that earlier runs have already downloaded.
         let mut done_before = 0.0;
         let result = self
@@ -306,6 +316,7 @@ impl Downloads {
                     InstallStep::Size(left) => {
                         let total = item.total_mb.unwrap_or(left).max(left);
                         item.total_mb = Some(total);
+                        total_mb = item.total_mb;
                         done_before = if total > 0.0 { 1.0 - left / total } else { 0.0 };
                         item.progress = done_before;
                         item.stage = Stage::Downloading;
@@ -349,6 +360,7 @@ impl Downloads {
             // Still marked as running, so the same game cannot start again
             // while its folder is being deleted.
             drop(state);
+            item.total_mb = total_mb;
             let _ = self.clean_up(&item);
             state = self.lock();
         }
@@ -382,7 +394,17 @@ impl Downloads {
             // The game stays half updated; the next update completes it.
             return Ok(());
         }
-        self.0.library.client().discard_progress(&item.game_id);
+        let client = self.0.library.client();
+        client.discard_progress(&item.game_id);
+        if let Some(base_id) = &item.base_id {
+            // The size is unknown until something may have been written.
+            if item.total_mb.is_some() && item.folder.exists() {
+                for file in client.dlc_files(&item.game_id, base_id)? {
+                    remove_inside(&item.folder, &file);
+                }
+            }
+            return Ok(());
+        }
         if item.owns_folder && item.folder.exists() {
             fs::remove_dir_all(&item.folder)?;
         }
@@ -400,6 +422,72 @@ impl Downloads {
     }
 }
 
+fn plan_game(game: Game, games_dir: &Path) -> Result<Vec<Download>> {
+    if let Some(store) = &game.store {
+        return Err(Error::NotSupported(format!(
+            "Эту игру устанавливает другой лаунчер: {store}"
+        )));
+    }
+    let update = game.status == InstallStatus::Installed;
+    if update && !game.update_available {
+        return Err(Error::NotSupported("Игра уже установлена".to_owned()));
+    }
+    let folder = game.install_path.unwrap_or_else(|| {
+        games_dir.join(if game.folder_name.is_empty() {
+            &game.id
+        } else {
+            &game.folder_name
+        })
+    });
+    let mut downloads = vec![Download::new(game.id.clone(), None, update, folder.clone())];
+    // An add-on of an older version may not work with the updated game.
+    for dlc in game.dlcs.into_iter().filter(|dlc| dlc.update_available) {
+        downloads.push(Download::new(
+            dlc.id,
+            Some(game.id.clone()),
+            true,
+            folder.clone(),
+        ));
+    }
+    Ok(downloads)
+}
+
+fn plan_dlc(game: Game, dlc: Dlc) -> Result<Download> {
+    let refuse = |reason: &str| Err(Error::NotSupported(reason.to_owned()));
+    if game.external {
+        return refuse("Эту игру установил Epic Games Launcher, дополнения ставьте там");
+    }
+    if !dlc.installable {
+        return refuse("Это дополнение не нужно устанавливать отдельно");
+    }
+    let Some(folder) = game.install_path else {
+        return refuse("Сначала установите саму игру");
+    };
+    let update = dlc.status == InstallStatus::Installed;
+    if update && !dlc.update_available {
+        return refuse("Дополнение уже установлено");
+    }
+    Ok(Download::new(dlc.id, Some(game.id), update, folder))
+}
+
+/// Deletes a file and the folders that become empty. The names come from
+/// Epic's servers, so ones that lead out of the folder are ignored.
+fn remove_inside(folder: &Path, file: &Path) {
+    if !file
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return;
+    }
+    let _ = fs::remove_file(folder.join(file));
+    for parent in file.ancestors().skip(1) {
+        // Fails for a folder that still has something in it.
+        if parent.as_os_str().is_empty() || fs::remove_dir(folder.join(parent)).is_err() {
+            break;
+        }
+    }
+}
+
 fn set_idle(item: &mut Download, stage: Stage) {
     item.stage = stage;
     item.speed_mb = None;
@@ -409,7 +497,7 @@ fn set_idle(item: &mut Download, stage: Stage) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::api::MockEpicClient;
+    use crate::api::{MockEpicClient, MOCK_DLC};
 
     struct Setup {
         dir: tempfile::TempDir,
@@ -529,6 +617,60 @@ mod tests {
         test.downloads.cancel(first).unwrap();
         test.idle();
         assert!(folder.join("save.dat").exists());
+    }
+
+    #[test]
+    fn add_ons_go_into_the_folder_of_the_game() {
+        let test = setup(false);
+        *test.client.dlc_version.lock().unwrap() = "1".to_owned();
+        test.downloads.0.library.refresh().unwrap();
+        let start = |id: &str| test.downloads.start(id, &test.games_dir());
+        let done = || {
+            wait("empty queue", || test.downloads.list().is_empty());
+            test.idle();
+        };
+        let dlc = || test.downloads.0.library.dlc(MOCK_DLC).unwrap().1;
+        let folder = test.games_dir().join(&test.ids[0]);
+        fs::create_dir_all(test.games_dir()).unwrap();
+        let outside = test.games_dir().join("outside.txt");
+        fs::write(&outside, "mine").unwrap();
+
+        assert!(start(MOCK_DLC).is_err(), "the game is not installed");
+        test.start(0);
+        done();
+
+        // Cancelling leaves the files of the game alone.
+        test.client.hold.store(true, Ordering::Relaxed);
+        start(MOCK_DLC).unwrap();
+        wait("downloading", || {
+            stage(&test.downloads, MOCK_DLC) == Some(Stage::Downloading)
+        });
+        test.downloads.cancel(MOCK_DLC).unwrap();
+        test.idle();
+        assert!(!folder.join("dlc.pak").exists());
+        assert!(folder.join("game.pak").exists() && outside.exists());
+
+        test.client.hold.store(false, Ordering::Relaxed);
+        start(MOCK_DLC).unwrap();
+        done();
+        assert_eq!(dlc().status, InstallStatus::Installed);
+        assert!(folder.join("dlc.pak").exists() && !dlc().update_available);
+
+        // An update of the game brings the add-on along.
+        *test.client.dlc_version.lock().unwrap() = "2".to_owned();
+        test.downloads.0.library.refresh().unwrap();
+        assert!(dlc().update_available);
+        test.client.hold.store(true, Ordering::Relaxed);
+        start(&test.ids[0]).unwrap();
+        let queue = test.downloads.list();
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue[1].base_id.as_ref(), Some(&test.ids[0]));
+        assert!(queue[1].update);
+        test.client.hold.store(false, Ordering::Relaxed);
+        done();
+
+        test.downloads.uninstall(MOCK_DLC).unwrap();
+        assert_eq!(dlc().status, InstallStatus::NotInstalled);
     }
 
     #[test]

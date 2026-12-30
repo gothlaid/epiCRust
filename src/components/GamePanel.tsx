@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { formatPlaytime, formatSize } from "../format";
 import type { Game } from "../types";
 import { Cover } from "./Cover";
+import { DlcList } from "./DlcList";
 import { GameActions } from "./GameActions";
 import { Modal } from "./Modal";
 
@@ -27,6 +28,7 @@ export function GamePanel({ game, onClose }: { game: Game; onClose(): void }) {
         </div>
 
         <GameActions game={game} />
+        {game.dlcs.length > 0 && <DlcList game={game} />}
 
         {game.description && (
           <p className="text-sm leading-relaxed select-text">{game.description}</p>

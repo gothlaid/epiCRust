@@ -19,7 +19,7 @@ use std::{
 pub use installed::Installation;
 pub use legendary::LegendaryClient;
 #[cfg(test)]
-pub use mock::MockEpicClient;
+pub use mock::{MockEpicClient, MOCK_DLC};
 
 use serde::{Deserialize, Serialize};
 
@@ -114,7 +114,11 @@ pub trait EpicClient: Send + Sync {
     /// Forgets how far an interrupted install got.
     fn discard_progress(&self, id: &str);
 
-    /// Deletes the files of the game, but not others in the same folder.
+    /// Files that belong to an add-on and not to its game, relative to the
+    /// folder of the game.
+    fn dlc_files(&self, id: &str, game: &str) -> Result<Vec<PathBuf>>;
+
+    /// Deletes the files of the game or add-on, but not others in the same folder.
     fn uninstall(&self, id: &str) -> Result<()>;
 
     /// Starts an installed game.

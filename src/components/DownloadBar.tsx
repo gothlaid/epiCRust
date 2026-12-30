@@ -1,11 +1,11 @@
 import { formatPercent, formatSpeed } from "../format";
-import { activeDownload, useLibrary } from "../state/library";
+import { activeDownload, downloadTarget, useLibrary } from "../state/library";
 import { ProgressBar } from "./ui";
 
 export function DownloadBar({ onOpen }: { onOpen(): void }) {
   const { games, downloads } = useLibrary();
   const active = activeDownload(downloads);
-  const title = games.find((game) => game.id === active?.gameId)?.title;
+  const title = active && downloadTarget(games, active)?.title;
   const waiting = downloads.length - (active ? 1 : 0);
 
   return (

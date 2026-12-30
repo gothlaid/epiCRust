@@ -2,7 +2,7 @@ import { Play, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { backend } from "../backend";
 import { formatSize, formatTime } from "../format";
-import { useLibrary } from "../state/library";
+import { activeDownload, useLibrary } from "../state/library";
 import { errorText } from "../state/notifications";
 import { useSettings } from "../state/settings";
 import type { Game, SaveSide, SyncResult } from "../types";
@@ -19,7 +19,7 @@ const syncMessages: Record<Exclude<SyncResult["kind"], "conflict">, string> = {
 };
 
 export function InstalledGame({ game }: { game: Game }) {
-  const { install, uninstall, refresh, playing } = useLibrary();
+  const { install, uninstall, refresh, playing, downloads } = useLibrary();
   const { preferences } = useSettings();
   const [busy, setBusy] = useState<Busy | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -28,6 +28,9 @@ export function InstalledGame({ game }: { game: Game }) {
   const [conflict, setConflict] = useState<(Conflict & { play: boolean }) | null>(null);
   const [canSkipSync, setCanSkipSync] = useState(false);
   const running = playing.includes(game.id);
+  // The files of an add-on are written into the folder of the game.
+  const active = activeDownload(downloads);
+  const installingDlc = active?.baseId === game.id;
 
   const launch = async () => {
     setBusy("launching");
@@ -75,7 +78,9 @@ export function InstalledGame({ game }: { game: Game }) {
     return (
       <div className="flex flex-col gap-3 text-sm">
         <p>
-          Удалить игру{game.sizeMb !== null && ` и освободить ${formatSize(game.sizeMb)}`}?
+          Удалить игру{game.sizeMb !== null && ` и освободить ${formatSize(game.sizeMb)}`}?{" "}
+          {game.dlcs.some((dlc) => dlc.status === "installed") &&
+            "Дополнения удалятся вместе с ней. "}
           Сохранения внутри папки игры могут пропасть.
         </p>
         <div className="flex gap-2">
@@ -112,11 +117,13 @@ export function InstalledGame({ game }: { game: Game }) {
 
   const playLabel = running
     ? "Игра запущена"
-    : busy === "syncing"
-      ? "Проверяем сохранения…"
-      : busy === "launching"
-        ? "Запускаем…"
-        : "Играть";
+    : installingDlc
+      ? "Ставится дополнение"
+      : busy === "syncing"
+        ? "Проверяем сохранения…"
+        : busy === "launching"
+          ? "Запускаем…"
+          : "Играть";
 
   return (
     <div className="flex flex-col gap-3">
@@ -136,7 +143,7 @@ export function InstalledGame({ game }: { game: Game }) {
           <Button
             variant="primary"
             className="flex-1"
-            disabled={running || busy !== null}
+            disabled={running || installingDlc || busy !== null}
             onClick={() => (game.cloudSaves && preferences.syncSaves ? sync(true) : launch())}
           >
             <Play size={16} aria-hidden />

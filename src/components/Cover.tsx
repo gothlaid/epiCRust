@@ -7,7 +7,7 @@ export function Cover({
   className,
   width = 480,
 }: {
-  game: Game;
+  game: Pick<Game, "title" | "cover">;
   className: string;
   /** Pixels to ask Epic for; the height follows from the 3:4 shape. */
   width?: number;

@@ -21,7 +21,42 @@ export interface Game {
   store: string | null;
   cover: string | null;
   description: string;
+  /** Add-ons owned by the account. */
+  dlcs: Dlc[];
 }
+
+export interface Dlc {
+  id: string;
+  title: string;
+  /** Otherwise it is a part of the game and there is nothing to download. */
+  installable: boolean;
+  status: InstallStatus;
+  sizeMb: number | null;
+  updateAvailable: boolean;
+}
+
+/** A normally paid game that Epic gives away. */
+export interface Giveaway {
+  id: string;
+  title: string;
+  cover: string | null;
+  /** Of its page in the store. null while the game is a secret. */
+  path: string | null;
+  /** ISO 8601. */
+  start: string;
+  end: string;
+}
+
+export interface StoreHighlights {
+  current: Giveaway[];
+  upcoming: Giveaway[];
+}
+
+/** A page of Epic's website. */
+export type StorePage =
+  | { kind: "home" | "sale" | "new" | "free_to_play" | "giveaways" }
+  | { kind: "search"; text: string }
+  | { kind: "product"; path: string };
 
 export interface GameSize {
   downloadMb: number;
@@ -46,7 +81,10 @@ export type DownloadStage =
   "queued" | "preparing" | "downloading" | "finishing" | "paused" | "failed";
 
 export interface Download {
+  /** Id of a game or an add-on. */
   gameId: string;
+  /** For an add-on, the game it belongs to. */
+  baseId: string | null;
   stage: DownloadStage;
   update: boolean;
   /** 0 to 1. */

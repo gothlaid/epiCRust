@@ -7,6 +7,7 @@ const DURATION_MS = 60_000;
 
 export function createDemoDownloads(
   sizeMb: (id: string) => number,
+  baseId: (id: string) => string | null,
   setStatus: (id: string, status: InstallStatus) => void,
 ) {
   let items: Download[] = [];
@@ -69,6 +70,7 @@ export function createDemoDownloads(
       if (items.some((item) => item.gameId === id)) return;
       const download: Download = {
         gameId: id,
+        baseId: baseId(id),
         stage: "queued",
         update: false,
         progress: 0,

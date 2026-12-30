@@ -50,10 +50,20 @@ const defaultPreferences: Preferences = {
 
 const demoGames = mockLibrary as (Omit<
   Game,
-  "installPath" | "external" | "updateAvailable" | "cloudSaves" | "store"
+  "installPath" | "external" | "updateAvailable" | "cloudSaves" | "store" | "dlcs"
 > & {
   sizeMb: number;
 })[];
+
+const DLC_SIZE_MB = 1200;
+
+const demoDlcs = [
+  { id: "dlc-north", title: "Северный архипелаг", installable: true },
+  { id: "dlc-storm", title: "Сезон штормов", installable: true },
+  { id: "dlc-music", title: "Музыка из игры", installable: false },
+];
+
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 async function getLibrary() {
   const statuses = read<Record<string, InstallStatus>>("statuses", {});
@@ -67,11 +77,23 @@ async function getLibrary() {
       updateAvailable: false,
       cloudSaves: true,
       store: null,
+      dlcs:
+        game.id === demoGames[0].id
+          ? demoDlcs.map((dlc) => ({
+              ...dlc,
+              status:
+                status === "installed" ? (statuses[dlc.id] ?? "not_installed") : "not_installed",
+              sizeMb: statuses[dlc.id] === "installed" ? DLC_SIZE_MB : null,
+              updateAvailable: false,
+            }))
+          : [],
     };
   });
 }
 
-const sizeMb = (id: string) => demoGames.find((game) => game.id === id)?.sizeMb ?? 0;
+const baseId = (id: string) => (demoDlcs.some((dlc) => dlc.id === id) ? demoGames[0].id : null);
+
+const sizeMb = (id: string) => demoGames.find((game) => game.id === id)?.sizeMb ?? DLC_SIZE_MB;
 
 export const browserBackend: Backend = {
   getLibrary: async () => (read("account", null) ? getLibrary() : []),
@@ -87,7 +109,7 @@ export const browserBackend: Backend = {
   async logout() {
     write("account", null);
   },
-  ...createDemoDownloads(sizeMb, (id, status) =>
+  ...createDemoDownloads(sizeMb, baseId, (id, status) =>
     write("statuses", { ...read("statuses", {}), [id]: status }),
   ),
   getGameSize: async (id) => ({ downloadMb: sizeMb(id) * 0.8, diskMb: sizeMb(id) }),
@@ -99,6 +121,17 @@ export const browserBackend: Backend = {
   onPlaying: () => () => {},
   syncSaves: async () => ({ kind: "same" }),
   onSavesSynced: () => () => {},
+  getStoreHighlights: async () => ({
+    current: demoGames.slice(2, 4).map(({ id, title, cover }) => ({
+      ...{ id, title, cover, path: null },
+      ...{ start: inDays(-3), end: inDays(4) },
+    })),
+    upcoming: demoGames.slice(4, 5).map(({ id, title, cover }) => ({
+      ...{ id, title, cover, path: null },
+      ...{ start: inDays(4), end: inDays(11) },
+    })),
+  }),
+  openStore: async () => void window.open("https://store.epicgames.com/ru/"),
   async getSettings() {
     return {
       preferences: { ...defaultPreferences, ...read("preferences", {}) },

@@ -127,6 +127,10 @@ It has been tested on Windows 10. The code is written for Windows 11, macOS and 
   </tr>
 </table>
 
+## Code signing policy
+
+Releases are not signed yet. Who may approve releases and what gets signed is described in the [code signing policy](docs/CODE_SIGNING.md). What the app sends and stores is described in the [privacy policy](docs/PRIVACY.md).
+
 ## License
 
 Copyright (C) 2026 gothlaid and rahatkenzhebekov. epiCRust is free software under the [GNU General Public License v3.0](LICENSE): you may use, change and share it, but versions you share must stay open under the same license.

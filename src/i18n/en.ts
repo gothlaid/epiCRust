@@ -89,6 +89,26 @@ export const en: Messages = {
 
   otherLauncher: (store) =>
     `Epic doesn’t provide the files of this game. Another launcher installs it: ${store}.`,
+  openIn: (partner) => `Open in ${partner}`,
+  partnerHint: (partner) => `${partner} installs and starts this game.`,
+  confirmPartner: (partner) =>
+    `The game may be tied for good to the account you are signed in to in ${partner}. Check that it is your account.`,
+  partnerOpened: (partner) => `Opening ${partner}. You can install and start the game there.`,
+  partnerMissing: (partner) => `Install ${partner} and sign in to it first.`,
+  downloadPartner: (partner) => `Download ${partner}`,
+  activationHint: "Ubisoft Connect doesn’t show the game? Activate it.",
+  activate: "Activate",
+  goBack: "Cancel",
+  goOn: "Continue",
+  activating: "Activating…",
+  confirmActivation: (titles) =>
+    `All Ubisoft games in your library (${titles.join(", ")}) and their add-ons will be tied for good to the linked Ubisoft account.`,
+  activation: {
+    done: "The games are activated. Open the game in Ubisoft Connect.",
+    nothing: "All your Ubisoft games are already activated.",
+    needs_link:
+      "Your Epic and Ubisoft accounts are not linked. Link them on the Epic page that has opened, then try again.",
+  },
   loadingSize: "Checking the size…",
   unknownSize: "Couldn’t find out the size.",
   downloadSize: (download, disk) => `${download} to download, ${disk} on disk.`,

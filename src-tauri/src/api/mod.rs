@@ -7,6 +7,7 @@ mod installed;
 mod legendary;
 #[cfg(test)]
 mod mock;
+mod partner;
 mod process;
 mod save_log;
 
@@ -20,6 +21,7 @@ pub use installed::Installation;
 pub use legendary::LegendaryClient;
 #[cfg(test)]
 pub use mock::{MockEpicClient, MOCK_DLC};
+pub use partner::{Activation, Partner};
 
 use serde::{Deserialize, Serialize};
 
@@ -126,6 +128,12 @@ pub trait EpicClient: Send + Sync {
 
     /// Starts an installed game.
     fn launch(&self, id: &str) -> Result<WaitForExit>;
+
+    /// Hands a game over to the launcher that installs and starts it.
+    fn open_in_partner(&self, id: &str, partner: Partner) -> Result<()>;
+
+    /// Adds all Ubisoft games of the account to the linked Ubisoft account.
+    fn activate_ubisoft(&self) -> Result<Activation>;
 
     /// Compares the saves without changing any.
     fn check_saves(&self, id: &str) -> Result<SaveState>;

@@ -21,7 +21,8 @@ use super::{
     install_log::{self, Line},
     installed::{self, megabytes, Installation},
     process::{hide_console, ProcessGroup},
-    save_log, EpicClient, GameSize, InstallOutcome, InstallStep, SaveSide, SaveState, WaitForExit,
+    save_log, Activation, EpicClient, GameSize, InstallOutcome, InstallStep, Partner, SaveSide,
+    SaveState, WaitForExit,
 };
 use crate::{
     error::{Error, Result},
@@ -404,6 +405,24 @@ impl EpicClient for LegendaryClient {
         Err(Error::Epic(last_error(&String::from_utf8_lossy(&log))))
     }
 
+    fn open_in_partner(&self, id: &str, partner: Partner) -> Result<()> {
+        let option = match partner {
+            Partner::Ea => "--origin",
+            Partner::Ubisoft => "--ubisoft",
+        };
+        let (_, log) = self.run_logged(&["launch", id, option])?;
+        // legendary reports success even when it did nothing.
+        if log.contains("ERROR:") {
+            return Err(Error::Epic(last_error(&log)));
+        }
+        Ok(())
+    }
+
+    fn activate_ubisoft(&self) -> Result<Activation> {
+        let (_, log) = self.run_logged(&["-y", "activate", "--uplay"])?;
+        activation(&log)
+    }
+
     fn check_saves(&self, id: &str) -> Result<SaveState> {
         self.adopt(id)?;
         let user = self.user().ok_or_else(|| {
@@ -539,7 +558,11 @@ fn parse_library(json: &[u8]) -> Result<Vec<Game>> {
                 cloud_saves: attribute("CloudSaveFolder").is_some()
                     || cfg!(target_os = "macos") && attribute("CloudSaveFolder_MAC").is_some(),
                 store: attribute("ThirdPartyManagedApp")
-                    .or_else(|| attribute("ThirdPartyManagedProvider")),
+                    .or_else(|| attribute("ThirdPartyManagedProvider"))
+                    .map(|store| match Partner::from_store(&store) {
+                        Some(partner) => partner.name().to_owned(),
+                        None => store,
+                    }),
                 folder_name: folder_name(
                     &attribute("FolderName").unwrap_or_else(|| game.app_title.clone()),
                     &game.app_name,
@@ -621,6 +644,21 @@ fn extract_code(text: &str) -> Option<String> {
     };
     let valid = code.len() >= 16 && code.bytes().all(|b| b.is_ascii_alphanumeric());
     valid.then_some(code)
+}
+
+/// legendary only tells in its log how the activation went.
+fn activation(log: &str) -> Result<Activation> {
+    if log.contains("No linked ubisoft account") {
+        Ok(Activation::NeedsLink)
+    } else if log.contains("ERROR:") {
+        Err(Error::Epic(last_error(log)))
+    } else if log.contains("have already been activated") {
+        Ok(Activation::Nothing)
+    } else if log.contains("Redeemed all") {
+        Ok(Activation::Done)
+    } else {
+        Err(Error::Epic(last_error(log)))
+    }
 }
 
 /// The last error legendary logged, without the `[cli] ERROR:` prefix.
@@ -706,7 +744,7 @@ mod tests {
             .collect();
         assert_eq!(dlcs, [("Cone", true), ("Hat", false)]);
         assert!(games[0].cloud_saves && !games[1].cloud_saves);
-        assert_eq!(games[0].store.as_deref(), Some("Origin"));
+        assert_eq!(games[0].store.as_deref(), Some("EA App"));
         assert_eq!(games[0].description, "");
         assert_eq!(games[0].cover.as_deref(), Some("https://cdn/tall.jpg"));
         assert_eq!(games[1].store, None);
@@ -733,6 +771,22 @@ mod tests {
             extract_code(r#"{"authorizationCode":null,"redirectUrl":"x"}"#),
             None
         );
+    }
+
+    #[test]
+    fn reads_the_result_of_an_activation() {
+        let link = "[cli] ERROR: No linked ubisoft account found! Link your accounts via your browser and try again.";
+        assert_eq!(activation(link).unwrap(), Activation::NeedsLink);
+        let nothing =
+            "[cli] INFO: All of your 3 titles have already been activated on your Ubisoft account.";
+        assert_eq!(activation(nothing).unwrap(), Activation::Nothing);
+        let done = "[cli] INFO: Found 1 game(s) to redeem:\n[cli] INFO: Redeemed all outstanding Uplay codes.";
+        assert_eq!(activation(done).unwrap(), Activation::Done);
+        // The last line sounds like a success even if a game was refused.
+        let partly = "[cli] ERROR: Claiming \"Steep\" failed with: no\n[cli] INFO: Redeemed all outstanding Uplay codes.";
+        assert!(activation(partly).is_err());
+        assert!(activation("[cli] ERROR: Login failed!").is_err());
+        assert!(activation("").is_err());
     }
 
     #[test]

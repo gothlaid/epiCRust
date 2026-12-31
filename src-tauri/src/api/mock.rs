@@ -11,8 +11,8 @@ use std::{
 };
 
 use super::{
-    CloudSave, EpicClient, GameSize, InstallOutcome, InstallStep, Installation, SaveSide,
-    SaveState, WaitForExit,
+    Activation, CloudSave, EpicClient, GameSize, InstallOutcome, InstallStep, Installation,
+    Partner, SaveSide, SaveState, WaitForExit,
 };
 use crate::{
     error::{Error, Result},
@@ -154,6 +154,14 @@ impl EpicClient for MockEpicClient {
             thread::sleep(Duration::from_millis(5));
         }
         Ok(Box::new(|| {}))
+    }
+
+    fn open_in_partner(&self, _id: &str, _partner: Partner) -> Result<()> {
+        Ok(())
+    }
+
+    fn activate_ubisoft(&self) -> Result<Activation> {
+        Ok(Activation::Done)
     }
 
     fn check_saves(&self, _id: &str) -> Result<SaveState> {

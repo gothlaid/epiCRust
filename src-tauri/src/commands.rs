@@ -11,7 +11,7 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{
-    api::{GameSize, SaveSide, LOGIN_URL},
+    api::{Activation, GameSize, SaveSide, LOGIN_URL},
     config::{Preferences, Profile, Settings, Theme},
     downloads::Download,
     error::{Error, Result},
@@ -76,6 +76,32 @@ pub fn logout(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
 pub fn launch_game(state: State<'_, AppState>, id: String) -> Result<()> {
     let sync_after = state.config.preferences()?.sync_saves;
     state.sessions.launch(&id, sync_after)
+}
+
+/// Hands the game over to EA App or Ubisoft Connect. Returns `false` if that
+/// launcher is not installed.
+#[tauri::command(async)]
+pub fn open_in_partner(state: State<'_, AppState>, id: String) -> Result<bool> {
+    let partner = state.library.partner(&id)?;
+    if !partner.is_installed() {
+        return Ok(false);
+    }
+    state.library.client().open_in_partner(&id, partner)?;
+    Ok(true)
+}
+
+/// Opens the official page to download EA App or Ubisoft Connect.
+#[tauri::command]
+pub fn open_partner_page(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    let page = state.library.partner(&id)?.download_page();
+    app.opener().open_url(page, None::<&str>)?;
+    Ok(())
+}
+
+/// Activates all Ubisoft games of the account.
+#[tauri::command(async)]
+pub fn activate_ubisoft(state: State<'_, AppState>) -> Result<Activation> {
+    state.library.client().activate_ubisoft()
 }
 
 /// Ids of the games that are running.

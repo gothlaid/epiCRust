@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import type {
+  Activation,
   Bounds,
   SaveSide,
   SyncResult,
@@ -48,6 +49,12 @@ export interface Backend {
   pickGamesDir(): Promise<string | null>;
   /** Resolves once the game has started. */
   launchGame(id: string): Promise<void>;
+  /** Hands the game over to EA App or Ubisoft Connect; false if that is not installed. */
+  openInPartner(id: string): Promise<boolean>;
+  /** Opens the official download page of that launcher in the browser. */
+  openPartnerPage(id: string): Promise<void>;
+  /** Adds all Ubisoft games to the linked Ubisoft account. */
+  activateUbisoft(): Promise<Activation>;
   /** Ids of the games that are running. */
   getPlaying(): Promise<string[]>;
   onPlaying(listener: (ids: string[]) => void): () => void;

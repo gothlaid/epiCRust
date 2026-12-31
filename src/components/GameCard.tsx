@@ -45,7 +45,8 @@ export const GameCard = memo(function GameCard({
                 : game.playtimeMinutes === null
                   ? t.gameInstalled
                   : t.playtime(game.playtimeMinutes)
-              : t.gameNotInstalled}
+              : // Only the other launcher knows whether it is installed.
+                (game.store ?? t.gameNotInstalled)}
         </span>
         {download && <ProgressBar value={download.progress} label={t.downloadOf(game.title)} />}
       </span>

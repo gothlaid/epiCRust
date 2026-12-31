@@ -154,3 +154,10 @@ export interface Settings {
   backgroundsDir: string;
   defaultGamesDir: string;
 }
+
+/** Launchers that can be opened from here; the names match `Game.store`. */
+export const partners = ["EA App", "Ubisoft Connect"] as const;
+export type Partner = (typeof partners)[number];
+
+/** `nothing` means that all games were active, `needs_link` that the accounts are not linked. */
+export type Activation = "done" | "nothing" | "needs_link";

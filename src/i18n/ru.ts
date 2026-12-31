@@ -89,6 +89,26 @@ export const ru = {
 
   otherLauncher: (store: string) =>
     `Epic не раздаёт файлы этой игры. Её устанавливает другой лаунчер: ${store}.`,
+  openIn: (partner: string) => `Открыть в ${partner}`,
+  partnerHint: (partner: string) => `Эту игру устанавливает и запускает ${partner}.`,
+  confirmPartner: (partner: string) =>
+    `Игра может навсегда привязаться к аккаунту, в который вы вошли в ${partner}. Проверьте, что это ваш аккаунт.`,
+  partnerOpened: (partner: string) => `Открываем ${partner}. Установка и запуск продолжатся там.`,
+  partnerMissing: (partner: string) => `Сначала установите ${partner} и войдите в него.`,
+  downloadPartner: (partner: string) => `Скачать ${partner}`,
+  activationHint: "Ubisoft Connect не видит игру? Активируйте её.",
+  activate: "Активировать",
+  goBack: "Отмена",
+  goOn: "Продолжить",
+  activating: "Активируем…",
+  confirmActivation: (titles: string[]) =>
+    `Все игры Ubisoft из вашей библиотеки (${titles.join(", ")}) и их дополнения навсегда привяжутся к связанному аккаунту Ubisoft.`,
+  activation: {
+    done: "Игры активированы. Откройте игру в Ubisoft Connect.",
+    nothing: "Все ваши игры Ubisoft уже активированы.",
+    needs_link:
+      "Аккаунты Epic и Ubisoft не связаны. Свяжите их на открывшейся странице Epic и попробуйте ещё раз.",
+  },
   loadingSize: "Узнаём размер…",
   unknownSize: "Размер узнать не удалось.",
   downloadSize: (download: string, disk: string) => `Скачать ${download}, на диске займёт ${disk}.`,

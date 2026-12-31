@@ -7,7 +7,7 @@ use std::{path::PathBuf, sync::Arc};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    api::{EpicClient, GameSize, Installation, WaitForExit},
+    api::{EpicClient, GameSize, Installation, Partner, WaitForExit},
     error::{Error, Result},
     language::tr,
 };
@@ -148,6 +148,20 @@ impl Library {
         self.client.launch(&self.game(id)?.id)
     }
 
+    /// The launcher that installs and starts this game instead of Epic.
+    pub fn partner(&self, id: &str) -> Result<Partner> {
+        let store = self.game(id)?.store;
+        store
+            .as_deref()
+            .and_then(Partner::from_store)
+            .ok_or_else(|| {
+                Error::NotSupported(tr!(
+                    "Эту игру нельзя открыть в другом лаунчере",
+                    "This game can’t be opened in another launcher"
+                ))
+            })
+    }
+
     fn with_status(&self, mut games: Vec<Game>) -> Vec<Game> {
         let mut installed = self.client.installed();
         for game in &mut games {
@@ -190,7 +204,9 @@ mod tests {
     use std::{collections::HashMap, path::Path, sync::atomic::AtomicBool};
 
     use super::*;
-    use crate::api::{InstallOutcome, InstallStep, MockEpicClient, SaveSide, SaveState};
+    use crate::api::{
+        Activation, InstallOutcome, InstallStep, MockEpicClient, SaveSide, SaveState,
+    };
 
     struct OfflineClient;
 
@@ -245,6 +261,14 @@ mod tests {
 
         fn launch(&self, _id: &str) -> Result<WaitForExit> {
             Ok(Box::new(|| {}))
+        }
+
+        fn open_in_partner(&self, _id: &str, _partner: Partner) -> Result<()> {
+            Err(Error::Epic("offline".into()))
+        }
+
+        fn activate_ubisoft(&self) -> Result<Activation> {
+            Err(Error::Epic("offline".into()))
         }
 
         fn check_saves(&self, _id: &str) -> Result<SaveState> {

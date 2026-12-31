@@ -1,5 +1,5 @@
 import mockLibrary from "../../src-tauri/src/api/mock_library.json";
-import type { Game, InstallStatus, Preferences, Profile, Theme } from "../types";
+import type { Game, InstallStatus, Partner, Preferences, Profile, Theme } from "../types";
 import { systemLanguage } from "../i18n";
 import type { Backend } from ".";
 import { createDemoDownloads } from "./demoDownloads";
@@ -57,6 +57,11 @@ const demoGames = mockLibrary as (Omit<
   sizeMb: number;
 })[];
 
+const demoStores: Record<string, Partner> = {
+  "neon-ferry": "EA App",
+  "dune-cartographer": "Ubisoft Connect",
+};
+
 const DLC_SIZE_MB = 1200;
 
 const demoDlcs = [
@@ -76,7 +81,7 @@ async function getLibrary() {
       external: false,
       updateAvailable: false,
       cloudSaves: true,
-      store: null,
+      store: demoStores[game.id] ?? null,
       dlcs:
         game.id === demoGames[0].id
           ? demoDlcs.map((dlc) => ({
@@ -117,6 +122,10 @@ export const browserBackend: Backend = {
   async launchGame() {
     throw "Игру нельзя запустить из браузера";
   },
+  // The first launcher is there, the second one is not.
+  openInPartner: async (id) => demoStores[id] === "EA App",
+  openPartnerPage: async () => {},
+  activateUbisoft: async () => "needs_link",
   getPlaying: async () => [],
   onPlaying: () => () => {},
   syncSaves: async () => ({ kind: "same" }),

@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { backend } from "../backend";
 import { useLibrary } from "../state/library";
 import { useSettings, useText } from "../state/settings";
-import type { Download, Game, GameSize } from "../types";
+import { partners, type Download, type Game, type GameSize } from "../types";
 import { DownloadButtons } from "./DownloadButtons";
 import { InstalledGame } from "./InstalledGame";
+import { PartnerGame } from "./PartnerGame";
 import { Button, ProgressBar } from "./ui";
 
 /** What can be done with a game: install, follow the download, play, remove. */
@@ -16,6 +17,8 @@ export function GameActions({ game }: { game: Game }) {
 
   if (download) return <Progress game={game} download={download} />;
   if (game.status === "installed") return <InstalledGame game={game} />;
+  const partner = partners.find((name) => name === game.store);
+  if (partner) return <PartnerGame game={game} partner={partner} />;
   if (game.store) {
     return <p className="text-sm text-muted">{t.otherLauncher(game.store)}</p>;
   }

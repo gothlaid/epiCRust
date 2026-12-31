@@ -55,7 +55,7 @@ With a library of 128 games, epiCRust shows it less than a second after launch a
 - **Library.** Shows your Epic games, and installs, updates, runs and removes them together with their add-ons.
 - **Downloads.** A queue with pause. Downloads continue after a restart.
 - **Cloud saves.** Syncs before and after you play. Asks you if the saves changed both on this computer and in the cloud.
-- **EA and Ubisoft games.** Opens them in EA App or Ubisoft Connect, which install and run them.
+- **EA and Ubisoft games.** Opens them in EA App or Ubisoft Connect, which install and run them. Not tested yet.
 - **Store.** Opens the Epic store right in its own window.
 - **Appearance.** Ready-made themes, your own colors and background, a transparent window, custom CSS.
 - **Languages.** English and Russian.
@@ -108,7 +108,7 @@ No. You only need an Epic account: you sign in once, right in epiCRust. If the o
 <details>
 <summary><b>What does not work?</b></summary>
 
-EA and Ubisoft games need EA App or Ubisoft Connect: epiCRust opens them there, on Windows only. Opening Ubisoft games, add-ons and cloud saves have only been tested with test data so far.
+EA and Ubisoft games need EA App or Ubisoft Connect: epiCRust opens them there, on Windows only. This has not been tested with real games yet. Add-ons and cloud saves have only been tested with test data so far.
 
 </details>
 
